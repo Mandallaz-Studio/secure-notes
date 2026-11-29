@@ -6,6 +6,7 @@ import { Icon } from '@/components/icon';
 import { ThemedText } from '@/components/themed-text';
 import { FontFiles, RowPadding, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { useT } from '@/i18n/language-preference';
 
 type NoteRowProps = {
   title: string;
@@ -37,15 +38,20 @@ export function NoteRow({
   onLongPress,
 }: NoteRowProps) {
   const theme = useTheme();
+  const t = useT();
   const shownTitle = title.trim();
 
   return (
     // Pas de <Link asChild> ici : sur Android, il fait perdre son style à la ligne.
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${shownTitle || 'Sans titre'}${pinned ? ', en avant' : ''}`}
+      accessibilityLabel={
+        pinned
+          ? t('noteRow.pinnedLabel', { title: shownTitle || t('common.untitled') })
+          : shownTitle || t('common.untitled')
+      }
       accessibilityState={selecting ? { selected: !!selected } : undefined}
-      accessibilityHint={selecting ? undefined : 'Appui long pour sélectionner'}
+      accessibilityHint={selecting ? undefined : t('noteRow.hint')}
       onPress={onPress}
       onLongPress={onLongPress}
       style={({ pressed }) => [
@@ -70,7 +76,7 @@ export function NoteRow({
           themeColor={shownTitle ? 'ink' : 'inkMuted'}
           numberOfLines={1}
           style={[styles.title, !shownTitle && styles.untitled]}>
-          {shownTitle || 'Sans titre'}
+          {shownTitle || t('common.untitled')}
         </ThemedText>
         <ThemedText type="caption" themeColor="inkSubtle">
           {date}

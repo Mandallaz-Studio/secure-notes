@@ -1,5 +1,6 @@
 import { strFromU8, unzipSync } from 'fflate';
 
+import { t } from '@/i18n';
 import { EXPORT_FORMAT } from '@/notes/full-export';
 import type { RichNode } from '@/notes/rich-text';
 import { fileToNote, ImportError, MAX_IMPORT_BYTES } from '@/notes/text-import';
@@ -48,7 +49,7 @@ export type ZipImport = {
  */
 export function zipToNotes(bytes: Uint8Array): ZipImport {
   if (bytes.length > MAX_ZIP_BYTES) {
-    throw new ImportError('Cette archive est trop volumineuse (20 Mo au maximum).');
+    throw new ImportError(t('import.zipTooLarge'));
   }
   const skipped: ZipImport['skipped'] = [];
   let files = 0;
@@ -60,7 +61,7 @@ export function zipToNotes(bytes: Uint8Array): ZipImport {
         if (file.name.endsWith('/') || isSystemFile(file.name)) return false;
         files += 1;
         if (file.originalSize > MAX_IMPORT_BYTES) {
-          skipped.push({ path: file.name, reason: 'trop volumineux' });
+          skipped.push({ path: file.name, reason: t('import.reason.tooLarge') });
           return false;
         }
         total += file.originalSize;
@@ -68,13 +69,13 @@ export function zipToNotes(bytes: Uint8Array): ZipImport {
       },
     });
   } catch {
-    throw new ImportError("Cette archive zip est illisible ou d'un type non pris en charge.");
+    throw new ImportError(t('import.zipUnreadable'));
   }
   if (files > MAX_ZIP_FILES) {
-    throw new ImportError(`Cette archive contient trop de fichiers (${MAX_ZIP_FILES} au maximum).`);
+    throw new ImportError(t('import.zipTooMany', { max: MAX_ZIP_FILES }));
   }
   if (total > MAX_ZIP_CONTENT_BYTES) {
-    throw new ImportError('Le contenu de cette archive est trop volumineux.');
+    throw new ImportError(t('import.zipContentTooLarge'));
   }
 
   // Archive produite par « Exporter toutes les notes » : son manifeste et son
@@ -91,11 +92,11 @@ export function zipToNotes(bytes: Uint8Array): ZipImport {
       notes.push({ path, ...fileToNote(baseName(path), entries[path]) });
     } catch (cause) {
       if (!(cause instanceof ImportError)) throw cause;
-      skipped.push({ path, reason: 'pas un fichier texte' });
+      skipped.push({ path, reason: t('import.reason.notText') });
     }
   }
   if (notes.length === 0) {
-    throw new ImportError('Cette archive ne contient aucun fichier texte à importer.');
+    throw new ImportError(t('import.zipEmpty'));
   }
   return { notes, skipped };
 }

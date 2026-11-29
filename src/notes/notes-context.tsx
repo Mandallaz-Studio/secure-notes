@@ -1,5 +1,6 @@
 import { createContext, use, useEffect, useState, type ReactNode } from 'react';
 
+import { t } from '@/i18n';
 import { setPendingNoteSink } from '@/notes/pending-notes';
 import { acquireNoteStore, releaseNoteStore } from '@/notes/store-manager';
 import type { Category, NoteFilter, NoteStore, NoteSummary } from '@/notes/types';
@@ -39,7 +40,7 @@ export function NotesProvider({ children }: { children: ReactNode }) {
         if (!cancelled) setStore(opened);
       })
       .catch((cause) => {
-        if (!cancelled) setError(`La base de notes n'a pas pu être ouverte : ${String(cause)}`);
+        if (!cancelled) setError(t('store.openFailed', { cause: String(cause) }));
       });
     return () => {
       cancelled = true;

@@ -7,6 +7,7 @@ import { ListRow } from '@/components/list-group';
 import { ThemedText } from '@/components/themed-text';
 import { MaxContentWidth, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { useT } from '@/i18n/language-preference';
 import type { Category } from '@/notes/types';
 
 type CategoryPickerProps = {
@@ -22,11 +23,12 @@ type CategoryPickerProps = {
 export function CategoryPicker({ visible, title, categories, onPick, onClose }: CategoryPickerProps) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
+  const t = useT();
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <Pressable
-        accessibilityLabel="Fermer"
+        accessibilityLabel={t('common.close')}
         style={styles.backdrop}
         onPress={onClose}
       />
@@ -43,7 +45,7 @@ export function CategoryPicker({ visible, title, categories, onPick, onClose }: 
           {title}
         </ThemedText>
         <ScrollView style={styles.list}>
-          <ListRow icon={FolderMinus} label="Sans catégorie" onPress={() => onPick(null)} />
+          <ListRow icon={FolderMinus} label={t('note.noCategory')} onPress={() => onPick(null)} />
           {categories.map((category) => (
             <ListRow
               key={category.id}
@@ -53,7 +55,7 @@ export function CategoryPicker({ visible, title, categories, onPick, onClose }: 
             />
           ))}
         </ScrollView>
-        <Button label="Annuler" variant="ghost" onPress={onClose} />
+        <Button label={t('common.cancel')} variant="ghost" onPress={onClose} />
       </View>
     </Modal>
   );

@@ -1,3 +1,5 @@
+import { locale } from '@/i18n';
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Heure si la date est d'aujourd'hui, sinon jour et mois (et année si différente). */
@@ -9,9 +11,9 @@ export function formatNoteDate(timestamp: number, now: number = Date.now()): str
     date.getDate() === today.getDate() &&
     date.getMonth() === today.getMonth();
   if (sameDay) {
-    return date.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+    return date.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
   }
-  return date.toLocaleDateString('fr-FR', {
+  return date.toLocaleDateString(locale(), {
     day: 'numeric',
     month: 'short',
     year: date.getFullYear() === today.getFullYear() ? undefined : 'numeric',

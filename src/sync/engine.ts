@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 import { newId } from '@/notes/model';
 import type { Category, Note, NoteStore, RemoteChange, SyncEntry, SyncItem } from '@/notes/types';
 import { idOf, openItem, sealDeletion, sealItem, type SealedItem } from '@/sync/codec';
@@ -64,7 +65,6 @@ const MAX_ROUNDS = 3;
 const CURSOR = 'cursor';
 const INSTANCE = 'instance';
 
-const CONFLICT_SUFFIX = ' (copie de conflit)';
 
 function sameNote(a: Note, b: Note): boolean {
   return (
@@ -125,7 +125,7 @@ function conflictCopy(note: Note, now: number): Note {
   return {
     ...note,
     id: newId(),
-    title: `${note.title.trim() || 'Sans titre'}${CONFLICT_SUFFIX}`,
+    title: t('sync.conflictTitle', { title: note.title.trim() || t('common.untitled') }),
     updatedAt: now,
   };
 }

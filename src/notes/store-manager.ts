@@ -1,4 +1,5 @@
 import type { VaultKeys } from '@/crypto/keys';
+import { t } from '@/i18n';
 import { copyContent, type CopyReport } from '@/notes/copy-store';
 import { openNoteStore, wipeNoteStore } from '@/notes/open-store';
 import type { NoteStore } from '@/notes/types';
@@ -49,7 +50,7 @@ export function cloneNoteStore(next: VaultKeys): Promise<CopyReport> {
   return enqueue(async () => {
     const source = current;
     if (!source || source.accountId === next.accountId) {
-      throw new Error("La base du coffre actuel n'est pas ouverte.");
+      throw new Error(t('store.notOpen'));
     }
     // Reste d'une tentative interrompue : on repart d'une base vide.
     await wipeNoteStore(next.accountId);

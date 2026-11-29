@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 import { blobIdsOf } from '@/notes/blobs';
 import type { NoteStore, NoteView } from '@/notes/types';
 
@@ -41,9 +42,7 @@ export async function copyContent(source: Source, target: Target): Promise<CopyR
   for (const id of needed) {
     const data = await source.getBlob(id);
     if (!data) {
-      throw new Error(
-        'Des images ou fichiers joints ne sont pas encore sur cet appareil : synchronisez avant de recommencer.',
-      );
+      throw new Error(t('store.copyMissing'));
     }
     await target.putBlob(id, data);
     blobs += 1;

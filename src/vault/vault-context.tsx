@@ -5,6 +5,7 @@ import { AppState, Platform } from 'react-native';
 import { cryptoReady } from '@/crypto/aead';
 import { deriveVaultKeys, masterKeyFromEntropy, type VaultKeys } from '@/crypto/keys';
 import { toHex } from '@/crypto/vectors';
+import { t } from '@/i18n';
 import type { CopyReport } from '@/notes/copy-store';
 import { cloneNoteStore, destroyNoteStore, discardNoteStore } from '@/notes/store-manager';
 import { getPref, removePref, setPref } from '@/storage/prefs';
@@ -109,7 +110,7 @@ async function authenticateDevice(promptMessage: string): Promise<boolean> {
   try {
     const result = await LocalAuthentication.authenticateAsync({
       promptMessage,
-      cancelLabel: 'Annuler',
+      cancelLabel: t('common.cancel'),
     });
     return result.success;
   } catch {
@@ -244,7 +245,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 
   const unlock = async (): Promise<UnlockResult> => {
     if (!biometricEnabled && deviceLockEnabled) {
-      if (!(await authenticateDevice('Déverrouiller le coffre'))) return 'cancelled';
+      if (!(await authenticateDevice(t('vault.prompt.unlock')))) return 'cancelled';
     }
     let key: Uint8Array | null;
     try {
@@ -264,7 +265,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 
   const setBiometricEnabled = async (enabled: boolean) => {
     if (!masterKey.current) {
-      throw new Error('Le coffre doit être déverrouillé pour changer sa protection');
+      throw new Error(t('vault.lockedForProtection'));
     }
     await saveMasterKey(masterKey.current, enabled);
     setPref(PREF_BIOMETRIC, enabled ? '1' : '0');
@@ -273,10 +274,10 @@ export function VaultProvider({ children }: { children: ReactNode }) {
 
   const setDeviceLockEnabled = async (enabled: boolean) => {
     if (!(await hasDeviceLock())) {
-      throw new Error("Cet appareil n'a aucun verrouillage d'écran.");
+      throw new Error(t('vault.noDeviceLock'));
     }
     const ok = await authenticateDevice(
-      enabled ? 'Verrouiller le coffre avec le code' : 'Retirer le verrouillage par code',
+      enabled ? t('vault.prompt.enableLock') : t('vault.prompt.disableLock'),
     );
     if (!ok) return false;
     setPref(PREF_DEVICE_LOCK, enabled ? '1' : '0');
@@ -287,7 +288,7 @@ export function VaultProvider({ children }: { children: ReactNode }) {
   const recreate = async (entropy: Uint8Array, instance: SyncInstance | null) => {
     const previous = masterKey.current;
     if (!previous) {
-      throw new Error('Le coffre doit être déverrouillé pour être recréé.');
+      throw new Error(t('vault.lockedForRecreate'));
     }
     const previousId = deriveVaultKeys(previous).accountId;
     const nextKey = masterKeyFromEntropy(entropy);

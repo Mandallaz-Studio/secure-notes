@@ -6,6 +6,7 @@ import { Icon } from '@/components/icon';
 import { ThemedText } from '@/components/themed-text';
 import { Radius, Sizes, Spacing, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { useT } from '@/i18n/language-preference';
 
 type TextFieldProps = TextInputProps & {
   /** Libellé affiché au-dessus du champ (et lu par les lecteurs d'écran). */
@@ -104,11 +105,12 @@ type SearchFieldProps = Omit<TextInputProps, 'style'> & { value: string; onChang
 /** Recherche de la liste des notes : fond en creux, loupe, bouton d'effacement. */
 export function SearchField({ value, onChangeText, ...rest }: SearchFieldProps) {
   const theme = useTheme();
+  const t = useT();
   return (
     <View style={[styles.search, { backgroundColor: theme.surfaceSunken }]}>
       <Icon icon={Search} size={18} color="inkSubtle" />
       <TextInput
-        accessibilityLabel="Rechercher"
+        accessibilityLabel={t('search.label')}
         placeholderTextColor={theme.inkSubtle}
         selectionColor={theme.accent}
         autoCapitalize="none"
@@ -121,7 +123,7 @@ export function SearchField({ value, onChangeText, ...rest }: SearchFieldProps) 
       {value !== '' && (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Effacer la recherche"
+          accessibilityLabel={t('search.clear')}
           hitSlop={8}
           onPress={() => onChangeText('')}
           style={styles.clear}>

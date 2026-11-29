@@ -1,5 +1,7 @@
 import { Alert, Platform } from 'react-native';
 
+import { t } from '@/i18n';
+
 type ConfirmOptions = {
   title: string;
   message: string;
@@ -20,7 +22,7 @@ export function confirmDestructive({
       title,
       message,
       [
-        { text: 'Annuler', style: 'cancel', onPress: () => resolve(false) },
+        { text: t('common.cancel'), style: 'cancel', onPress: () => resolve(false) },
         { text: confirmLabel, style: 'destructive', onPress: () => resolve(true) },
       ],
       { cancelable: true, onDismiss: () => resolve(false) },

@@ -7,18 +7,20 @@ import { Notice } from '@/components/notice';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
+import { useT } from '@/i18n/language-preference';
 
 export default function WelcomeScreen() {
+  const t = useT();
   return (
     <Screen
       withoutHeader
       footer={
         <View style={styles.block}>
           <Link href="/onboarding/create" asChild>
-            <Button label="Créer un coffre" variant="primary" />
+            <Button label={t('welcome.create')} variant="primary" />
           </Link>
           <Link href="/onboarding/restore" asChild>
-            <Button label="J'ai déjà une phrase de récupération" />
+            <Button label={t('welcome.restore')} />
           </Link>
         </View>
       }>
@@ -29,12 +31,12 @@ export default function WelcomeScreen() {
             Secure Notes
           </ThemedText>
           <ThemedText themeColor="inkMuted">
-            Des notes chiffrées de bout en bout, sur votre téléphone d&apos;abord.
+            {t('welcome.tagline')}
           </ThemedText>
         </View>
       </View>
-      <Notice tone="secure" title="Chiffré sur cet appareil">
-        Personne d&apos;autre ne peut lire vos notes, pas même le serveur de synchronisation.
+      <Notice tone="secure" title={t('welcome.secure')}>
+        {t('welcome.secure.message')}
       </Notice>
     </Screen>
   );

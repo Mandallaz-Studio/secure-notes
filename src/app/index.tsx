@@ -9,9 +9,11 @@ import { SyncStatus } from '@/components/sync-status';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
+import { useT } from '@/i18n/language-preference';
 
 export default function NotesScreen() {
   const insets = useSafeAreaInsets();
+  const t = useT();
 
   return (
     <ThemedView style={[styles.container, { paddingTop: insets.top }]}>
@@ -21,14 +23,14 @@ export default function NotesScreen() {
           <View style={styles.header}>
             <View style={styles.titleRow}>
               <ThemedText type="display" accessibilityRole="header">
-                Notes
+                {t('nav.notes')}
               </ThemedText>
               <View style={styles.headerActions}>
                 <Link href="/receive" asChild>
-                  <IconButton icon={QrCode} label="Recevoir une note" />
+                  <IconButton icon={QrCode} label={t('nav.receive')} />
                 </Link>
                 <Link href="/settings" asChild>
-                  <IconButton icon={Settings} label="Réglages" />
+                  <IconButton icon={Settings} label={t('nav.settings')} />
                 </Link>
               </View>
             </View>

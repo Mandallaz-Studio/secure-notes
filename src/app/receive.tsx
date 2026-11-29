@@ -10,6 +10,8 @@ import { Screen } from '@/components/screen';
 import { ScreenCaptureGuard } from '@/components/screen-capture-guard';
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
+import { t as translate } from '@/i18n';
+import { useT } from '@/i18n/language-preference';
 import { cryptoReady } from '@/crypto/aead';
 import { defaultInstance, hostOf, isDefaultInstance } from '@/share/config';
 import {
@@ -47,6 +49,7 @@ const clock = (ms: number) => {
 
 export default function ReceiveScreen() {
   const router = useRouter();
+  const t = useT();
   const { config } = useSync();
   // L'app ne contacte aucun serveur sans la synchronisation : sans elle, on
   // demande avant de relever sur le serveur par défaut.
@@ -90,7 +93,7 @@ export default function ReceiveScreen() {
           warning = null;
         } catch (cause) {
           // Passager (réseau) : on réessaie jusqu'à l'expiration du code.
-          warning = cause instanceof HandoffError ? cause.message : 'Relève impossible.';
+          warning = cause instanceof HandoffError ? cause.message : translate('receive.pollFailed');
         }
         if (!alive) return;
         if (payload !== null) {
@@ -105,7 +108,10 @@ export default function ReceiveScreen() {
             discard();
             setPhase({
               name: 'failed',
-              message: `${cause instanceof HandoffError ? cause.message : 'Message illisible.'} Affichez un nouveau code et scannez-le à nouveau.`,
+              message: translate('receive.rejected', {
+                message:
+                  cause instanceof HandoffError ? cause.message : translate('receive.unreadable'),
+              }),
             });
           }
           return;
@@ -124,9 +130,9 @@ export default function ReceiveScreen() {
   if (!instance) {
     return (
       <Screen>
-        <Stack.Screen options={{ title: 'Recevoir une note' }} />
-        <Notice tone="info" title="Aucun serveur">
-          Activez la synchronisation dans les réglages pour recevoir des notes par QR code.
+        <Stack.Screen options={{ title: t('nav.receive') }} />
+        <Notice tone="info" title={t('receive.noServer')}>
+          {t('receive.noServer.message')}
         </Notice>
       </Screen>
     );
@@ -136,37 +142,37 @@ export default function ReceiveScreen() {
     <Screen
       footer={
         phase.name === 'consent' ? (
-          <Button label="Afficher le code" variant="primary" icon={QrIcon} onPress={start} />
+          <Button label={t('receive.show')} variant="primary" icon={QrIcon} onPress={start} />
         ) : phase.name === 'expired' || phase.name === 'failed' ? (
-          <Button label="Nouveau code" variant="primary" icon={RefreshCw} onPress={start} />
+          <Button label={t('receive.newCode')} variant="primary" icon={RefreshCw} onPress={start} />
         ) : undefined
       }>
-      <Stack.Screen options={{ title: 'Recevoir une note' }} />
+      <Stack.Screen options={{ title: t('nav.receive') }} />
       {phase.name === 'waiting' && <ScreenCaptureGuard />}
 
       {phase.name === 'consent' && (
-        <Notice tone="info" title="Contacter le serveur ?">
-          {`Pour recevoir le lien, l’app le relèvera sur ${hostOf(instance.url)}. Ce serveur verra votre adresse IP, mais jamais le lien ni la note.`}
+        <Notice tone="info" title={t('receive.consent')}>
+          {t('receive.consent.message', { host: hostOf(instance.url) })}
         </Notice>
       )}
 
       {phase.name === 'waiting' && (
         <View style={styles.qr}>
-          <QrCode value={phase.text} label="QR code de réception" />
+          <QrCode value={phase.text} label={t('receive.qrLabel')} />
           <ThemedText type="callout" themeColor="inkMuted" style={styles.center}>
-            {`En attente de l’autre appareil · expire dans ${clock(phase.remaining)}`}
+            {t('receive.waiting', { time: clock(phase.remaining) })}
           </ThemedText>
         </View>
       )}
 
       {phase.name === 'expired' && (
-        <Notice tone="info" title="Code expiré">
-          Un code ne sert qu’une fois et pendant 5 minutes.
+        <Notice tone="info" title={t('receive.expired')}>
+          {t('receive.expired.message')}
         </Notice>
       )}
 
       {phase.name === 'failed' && (
-        <Notice tone="danger" title="Lien refusé">
+        <Notice tone="danger" title={t('receive.refused')}>
           {phase.message}
         </Notice>
       )}
@@ -175,16 +181,15 @@ export default function ReceiveScreen() {
 
       <View style={styles.steps}>
         <ThemedText type="section" themeColor="inkMuted">
-          Sur l’autre appareil
+          {t('receive.steps')}
         </ThemedText>
-        <ThemedText>1. Ouvrez la note dans Secure Notes, puis touchez Partager.</ThemedText>
-        <ThemedText>2. Sur l’un de ses liens, touchez « QR code ».</ThemedText>
-        <ThemedText>3. Scannez ce code : la note s’ouvre ici.</ThemedText>
+        <ThemedText>{t('receive.step1')}</ThemedText>
+        <ThemedText>{t('receive.step2')}</ThemedText>
+        <ThemedText>{t('receive.step3')}</ThemedText>
       </View>
 
-      <Notice tone="secure" title="Chiffré de bout en bout">
-        Le lien arrive chiffré pour cet écran seulement : le serveur qui le transmet ne peut pas le
-        lire. Ne montrez ce code qu’à l’appareil qui envoie.
+      <Notice tone="secure" title={t('receive.e2e')}>
+        {t('receive.e2e.message')}
       </Notice>
     </Screen>
   );

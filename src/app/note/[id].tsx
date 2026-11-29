@@ -35,6 +35,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { MaxContentWidth, Radius, Sizes, Spacing, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { useT } from '@/i18n/language-preference';
 import {
   createNote,
   isBlank,
@@ -72,6 +73,7 @@ export default function NoteScreen() {
     /** `1` : nouvelle note du dossier privé. */
     hidden?: string;
   }>();
+  const t = useT();
   const { store, revision, invalidate } = useNotes();
   const isNew = id === 'new';
   const [note, setNote] = useState<Note | null>(() =>
@@ -98,7 +100,7 @@ export default function NoteScreen() {
     return (
       <ThemedView style={styles.centered}>
         <Stack.Screen options={{ title: '' }} />
-        <ThemedText themeColor="inkMuted">Cette note n&apos;existe plus.</ThemedText>
+        <ThemedText themeColor="inkMuted">{t('note.missing')}</ThemedText>
       </ThemedView>
     );
   }
@@ -142,6 +144,7 @@ type NoteEditorProps = {
 function NoteEditor({ initial, isNew, store, revision, onChanged, onReplaced }: NoteEditorProps) {
   const theme = useTheme();
   const router = useRouter();
+  const t = useT();
   const headerHeight = useHeaderHeight();
   const categories = useCategories();
   const [note, setNote] = useState(initial);
@@ -174,7 +177,7 @@ function NoteEditor({ initial, isNew, store, revision, onChanged, onReplaced }: 
       }
       onChanged();
     } catch (cause) {
-      setSaveError(`La note n'a pas pu être enregistrée : ${String(cause)}`);
+      setSaveError(t('note.saveFailed', { cause: String(cause) }));
     }
   };
 
@@ -234,9 +237,9 @@ function NoteEditor({ initial, isNew, store, revision, onChanged, onReplaced }: 
 
   const deleteForever = async () => {
     const confirmed = await confirmDestructive({
-      title: 'Supprimer définitivement ?',
-      message: 'Cette note ne pourra pas être récupérée.',
-      confirmLabel: 'Supprimer',
+      title: t('note.deleteTitle'),
+      message: t('note.deleteMessage'),
+      confirmLabel: t('common.delete'),
     });
     if (!confirmed) return;
     if (timer.current) clearTimeout(timer.current);
@@ -255,7 +258,7 @@ function NoteEditor({ initial, isNew, store, revision, onChanged, onReplaced }: 
       const doc = await toEditorImages(docOfContent(current), store, newImageCache());
       await shareMarkdown(current.title, noteToMarkdown(current.title, doc));
     } catch (cause) {
-      setSaveError(`La note n'a pas pu être exportée : ${String(cause)}`);
+      setSaveError(t('note.exportFailed', { cause: String(cause) }));
     }
   };
 
@@ -266,7 +269,11 @@ function NoteEditor({ initial, isNew, store, revision, onChanged, onReplaced }: 
   };
 
   const describe = (action: string, cause: unknown) =>
-    setSaveError(cause instanceof ImportError ? cause.message : `${action} : ${String(cause)}`);
+    setSaveError(
+      cause instanceof ImportError
+        ? cause.message
+        : t('common.withCause', { message: action, cause: String(cause) }),
+    );
 
   const attachFile = async () => {
     try {
@@ -283,7 +290,7 @@ function NoteEditor({ initial, isNew, store, revision, onChanged, onReplaced }: 
       const base = await currentNote();
       await update(withAttachments(base, [...base.attachments, attachment], Date.now()), true);
     } catch (cause) {
-      describe("Le fichier n'a pas pu être joint", cause);
+      describe(t('note.attachFailed'), cause);
     }
   };
 
@@ -292,21 +299,21 @@ function NoteEditor({ initial, isNew, store, revision, onChanged, onReplaced }: 
       const bytes = await store.getBlob(attachment.id);
       if (!bytes) {
         setSaveError(
-          `« ${attachment.name} » n'est pas encore sur cet appareil : il arrivera à la prochaine synchronisation.`,
+          t('note.attachmentNotHere', { name: attachment.name }),
         );
         return;
       }
       await shareFile(attachment.name, bytes, attachment.mime);
     } catch (cause) {
-      describe("Le fichier n'a pas pu être ouvert", cause);
+      describe(t('note.openFailed'), cause);
     }
   };
 
   const removeAttachment = async (attachment: Attachment) => {
     const confirmed = await confirmDestructive({
-      title: 'Retirer ce fichier ?',
-      message: `« ${attachment.name} » sera supprimé de la note.`,
-      confirmLabel: 'Retirer',
+      title: t('note.removeAttachmentTitle'),
+      message: t('note.removeAttachmentMessage', { name: attachment.name }),
+      confirmLabel: t('note.removeAttachmentConfirm'),
     });
     if (!confirmed) return;
     const base = await currentNote();
@@ -326,7 +333,13 @@ function NoteEditor({ initial, isNew, store, revision, onChanged, onReplaced }: 
     <ThemedView type="surface" style={styles.container}>
       <Stack.Screen
         options={{
-          title: inTrash ? 'Corbeille' : note.archived ? 'Archive' : note.hidden ? 'Privée' : '',
+          title: inTrash
+            ? t('note.header.trash')
+            : note.archived
+              ? t('note.header.archived')
+              : note.hidden
+                ? t('note.header.private')
+                : '',
           headerStyle: { backgroundColor: theme.surface },
           headerRight: blank
             ? undefined
@@ -336,12 +349,12 @@ function NoteEditor({ initial, isNew, store, revision, onChanged, onReplaced }: 
                     <>
                       <IconButton
                         icon={ArchiveRestore}
-                        label="Restaurer"
+                        label={t('note.restore')}
                         onPress={() => void leaveAfter(restored)}
                       />
                       <IconButton
                         icon={Trash2}
-                        label="Supprimer définitivement"
+                        label={t('note.deleteForever')}
                         tone="danger"
                         onPress={deleteForever}
                       />
@@ -350,7 +363,7 @@ function NoteEditor({ initial, isNew, store, revision, onChanged, onReplaced }: 
                     <>
                       <IconButton
                         icon={Star}
-                        label={note.pinned ? 'Ne plus mettre en avant' : 'Mettre en avant'}
+                        label={note.pinned ? t('note.unpin') : t('note.pin')}
                         active={note.pinned}
                         filled={note.pinned}
                         onPress={() =>
@@ -360,17 +373,21 @@ function NoteEditor({ initial, isNew, store, revision, onChanged, onReplaced }: 
                       {markdownFilesSupported && (
                         <IconButton
                           icon={Share2}
-                          label="Partager par lien"
+                          label={t('note.shareLink')}
                           onPress={() => void openSharing()}
                         />
                       )}
                       {markdownFilesSupported && (
-                        <IconButton icon={Download} label="Exporter en Markdown" onPress={exportMarkdown} />
+                        <IconButton
+                          icon={Download}
+                          label={t('note.exportMarkdown')}
+                          onPress={exportMarkdown}
+                        />
                       )}
                       <IconButton
                         icon={note.hidden ? LockKeyholeOpen : EyeOff}
                         label={
-                          note.hidden ? 'Sortir du dossier privé' : 'Déplacer dans le dossier privé'
+                          note.hidden ? t('note.unhide') : t('note.hide')
                         }
                         onPress={() =>
                           void leaveAfter((current, now) => withHidden(current, !current.hidden, now))
@@ -378,14 +395,14 @@ function NoteEditor({ initial, isNew, store, revision, onChanged, onReplaced }: 
                       />
                       <IconButton
                         icon={note.archived ? ArchiveRestore : Archive}
-                        label={note.archived ? 'Désarchiver' : 'Archiver'}
+                        label={note.archived ? t('note.unarchive') : t('note.archive')}
                         onPress={() =>
                           void leaveAfter((current, now) => withArchived(current, !current.archived, now))
                         }
                       />
                       <IconButton
                         icon={Trash2}
-                        label="Mettre à la corbeille"
+                        label={t('note.trash')}
                         onPress={() => void leaveAfter(trashed)}
                       />
                     </>
@@ -401,8 +418,8 @@ function NoteEditor({ initial, isNew, store, revision, onChanged, onReplaced }: 
         keyboardVerticalOffset={headerHeight}>
         <View style={styles.header}>
           <TextInput
-            accessibilityLabel="Titre"
-            placeholder="Titre"
+            accessibilityLabel={t('note.title')}
+            placeholder={t('note.title')}
             placeholderTextColor={theme.inkSubtle}
             selectionColor={theme.accent}
             value={note.title}
@@ -422,7 +439,7 @@ function NoteEditor({ initial, isNew, store, revision, onChanged, onReplaced }: 
               style={styles.chipScroll}>
               <View style={styles.chips}>
                 <Chip
-                  label="Sans catégorie"
+                  label={t('note.noCategory')}
                   selected={note.categoryId === null}
                   onPress={() => void update(withCategory(latest.current, null, Date.now()))}
                 />
@@ -438,8 +455,8 @@ function NoteEditor({ initial, isNew, store, revision, onChanged, onReplaced }: 
                 ))}
                 <Link href="/categories" asChild>
                   <Chip
-                    label="Gérer"
-                    accessibilityLabel="Gérer les catégories"
+                    label={t('categories.manage')}
+                    accessibilityLabel={t('categories.manage.label')}
                     icon={Settings2}
                     variant="action"
                   />
@@ -460,7 +477,7 @@ function NoteEditor({ initial, isNew, store, revision, onChanged, onReplaced }: 
                     style={[styles.attachment, { backgroundColor: theme.surfaceSunken }]}>
                     <Pressable
                       accessibilityRole="button"
-                      accessibilityLabel={`Ouvrir ${attachment.name}`}
+                      accessibilityLabel={t('note.openAttachment', { name: attachment.name })}
                       onPress={() => void openAttachment(attachment)}
                       style={styles.attachmentOpen}>
                       <Icon
@@ -478,7 +495,7 @@ function NoteEditor({ initial, isNew, store, revision, onChanged, onReplaced }: 
                     {!inTrash && (
                       <Pressable
                         accessibilityRole="button"
-                        accessibilityLabel={`Retirer ${attachment.name}`}
+                        accessibilityLabel={t('note.removeAttachment', { name: attachment.name })}
                         hitSlop={8}
                         onPress={() => void removeAttachment(attachment)}
                         style={styles.attachmentRemove}>
@@ -489,7 +506,7 @@ function NoteEditor({ initial, isNew, store, revision, onChanged, onReplaced }: 
                 ))}
                 {!inTrash && (
                   <Chip
-                    label="Joindre un fichier"
+                    label={t('note.attach')}
                     icon={Paperclip}
                     variant="action"
                     onPress={() => void attachFile()}

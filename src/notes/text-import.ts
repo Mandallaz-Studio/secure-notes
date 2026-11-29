@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 import { markdownToNote } from '@/notes/markdown';
 import { docFromPlainText, type RichNode } from '@/notes/rich-text';
 
@@ -106,7 +107,7 @@ export function decodeText(bytes: Uint8Array): string {
   // Un fichier texte ne contient pas de caractères de contrôle (hors tabulation,
   // sauts de ligne et saut de page).
   if (/[\u0000-\u0008\u000e-\u001a\u001c-\u001f]/.test(text)) {
-    throw new ImportError("Ce fichier n'est pas un fichier texte.");
+    throw new ImportError(t('import.notText'));
   }
   return text.replace(/\r\n?/g, '\n').replace(/\f/g, '\n');
 }
@@ -240,7 +241,7 @@ export function titleOfFile(fileName: string): string {
  */
 export function fileToNote(fileName: string, bytes: Uint8Array): { title: string; doc: RichNode } {
   if (bytes.length > MAX_IMPORT_BYTES) {
-    throw new ImportError('Ce fichier est trop volumineux (2 Mo au maximum).');
+    throw new ImportError(t('import.tooLarge'));
   }
   const text = decodeText(bytes);
   const extension = extensionOf(fileName);

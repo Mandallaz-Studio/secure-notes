@@ -4,6 +4,7 @@ import { StyleSheet, TextInput } from 'react-native';
 import type { NoteBodyProps } from '@/components/note-body.types';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { useT } from '@/i18n/language-preference';
 import type { BodyContent } from '@/notes/types';
 
 /**
@@ -13,6 +14,7 @@ import type { BodyContent } from '@/notes/types';
  */
 export function NoteBody({ initial, editable, onChange, ref }: NoteBodyProps) {
   const theme = useTheme();
+  const t = useT();
   const [text, setText] = useState(initial.plainText);
   const isPlain = initial.bodyFormat === 'text';
   const content = (value: string): BodyContent => ({
@@ -27,8 +29,8 @@ export function NoteBody({ initial, editable, onChange, ref }: NoteBodyProps) {
 
   return (
     <TextInput
-      accessibilityLabel="Contenu de la note"
-      placeholder="Écrivez ici…"
+      accessibilityLabel={t('editor.content')}
+      placeholder={t('editor.placeholder')}
       placeholderTextColor={theme.inkMuted}
       value={text}
       editable={editable && isPlain}

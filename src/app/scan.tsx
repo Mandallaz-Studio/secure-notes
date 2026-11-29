@@ -11,6 +11,8 @@ import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { t as translate } from '@/i18n';
+import { useT } from '@/i18n/language-preference';
 import { defaultInstance, hostOf, sameInstanceUrl } from '@/share/config';
 import { HandoffError, parseOffer, sealHandoff, type HandoffOffer } from '@/share/handoff';
 import { clearOutgoingLink, peekOutgoingLink } from '@/share/outbox';
@@ -32,6 +34,7 @@ type Phase =
 export default function ScanScreen() {
   const theme = useTheme();
   const router = useRouter();
+  const t = useT();
   const { remote, config } = useSync();
   const [permission, requestPermission] = useCameraPermissions();
   const [link] = useState(peekOutgoingLink);
@@ -49,9 +52,9 @@ export default function ScanScreen() {
   if (!link) {
     return (
       <Screen>
-        <Stack.Screen options={{ title: 'Envoyer par QR code' }} />
-        <Notice tone="info" title="Aucun lien à envoyer">
-          Revenez à l’écran de partage de la note et touchez « QR code » sur l’un de ses liens.
+        <Stack.Screen options={{ title: t('nav.scan') }} />
+        <Notice tone="info" title={t('scan.noLink')}>
+          {t('scan.noLink.message')}
         </Notice>
       </Screen>
     );
@@ -63,11 +66,14 @@ export default function ScanScreen() {
       // l'instance où l'afficheur relèvera.
       const target = offer.instanceUrl ?? defaultInstance()?.url ?? null;
       if (!remote) {
-        throw new HandoffError('Activez la synchronisation pour envoyer par QR code.');
+        throw new HandoffError(translate('scan.syncRequired'));
       }
       if (target === null || !sameInstanceUrl(target, config.url)) {
         throw new HandoffError(
-          `Ce code attend le lien sur ${target ? hostOf(target) : 'un serveur inconnu'}, mais ce coffre se synchronise sur ${hostOf(config.url)}. Réglez l’extension ou l’autre app sur le même serveur.`,
+          translate('scan.wrongServer', {
+            target: target ? hostOf(target) : translate('scan.unknownServer'),
+            host: hostOf(config.url),
+          }),
         );
       }
       const { channel, payload } = sealHandoff(offer, { id: link.id, fragment: link.fragment });
@@ -79,7 +85,7 @@ export default function ScanScreen() {
         message:
           cause instanceof HandoffError || cause instanceof SyncError
             ? cause.message
-            : `Envoi impossible : ${String(cause)}`,
+            : translate('scan.failed', { cause: String(cause) }),
       });
     } finally {
       offer.secret.fill(0);
@@ -93,7 +99,7 @@ export default function ScanScreen() {
       lastRejected.current = result.data;
       setPhase({
         name: 'scanning',
-        hint: 'Ce QR code n’est pas un code de réception Secure Notes.',
+        hint: translate('scan.notOurs'),
       });
       return;
     }
@@ -108,18 +114,18 @@ export default function ScanScreen() {
     setPhase({ name: 'scanning', hint: null });
   };
 
-  const title = link.title === '' ? 'Sans titre' : link.title;
+  const title = link.title === '' ? t('common.untitled') : link.title;
 
   return (
     <Screen
       footer={
         phase.name === 'sent' ? (
-          <Button label="Terminé" variant="primary" onPress={() => router.back()} />
+          <Button label={t('common.done')} variant="primary" onPress={() => router.back()} />
         ) : phase.name === 'failed' ? (
-          <Button label="Scanner à nouveau" variant="primary" icon={ScanQrCode} onPress={retry} />
+          <Button label={t('scan.again')} variant="primary" icon={ScanQrCode} onPress={retry} />
         ) : undefined
       }>
-      <Stack.Screen options={{ title: 'Envoyer par QR code' }} />
+      <Stack.Screen options={{ title: t('nav.scan') }} />
 
       {phase.name === 'sent' ? (
         <View style={styles.done}>
@@ -127,16 +133,16 @@ export default function ScanScreen() {
             <Icon icon={Check} color="success" size={32} />
           </View>
           <ThemedText type="title" style={styles.center}>
-            Lien envoyé
+            {t('scan.sent')}
           </ThemedText>
           <ThemedText themeColor="inkMuted" style={styles.center}>
-            {`« ${title} » s’ouvre sur l’appareil qui affichait le code.`}
+            {t('scan.sent.message', { title })}
           </ThemedText>
         </View>
       ) : (
         <>
           <ThemedText themeColor="inkMuted">
-            {`Scannez le QR code affiché par l’extension Secure Notes de votre navigateur, ou par « Recevoir une note » dans une autre app. Il recevra le lien de « ${title} ».`}
+            {t('scan.intro', { title })}
           </ThemedText>
 
           {permission?.granted ? (
@@ -151,37 +157,42 @@ export default function ScanScreen() {
                 />
               )}
               {phase.name === 'sending' && (
-                <ThemedText themeColor="inkMuted">Chiffrement et envoi…</ThemedText>
+                <ThemedText themeColor="inkMuted">{t('scan.sending')}</ThemedText>
               )}
             </View>
           ) : permission && !permission.canAskAgain ? (
             <Notice
               tone="warning"
-              title="Appareil photo refusé"
-              action={<Button size="sm" label="Ouvrir les réglages" onPress={() => void Linking.openSettings()} />}>
-              Autorisez l’appareil photo pour Secure Notes dans les réglages du téléphone. Il ne sert
-              qu’à lire ce QR code ; aucune image n’est gardée.
+              title={t('scan.cameraDenied')}
+              action={
+                <Button
+                  size="sm"
+                  label={t('scan.openSettings')}
+                  onPress={() => void Linking.openSettings()}
+                />
+              }>
+              {t('scan.cameraDenied.message')}
             </Notice>
           ) : (
             <Notice
               tone="info"
-              title="Appareil photo requis"
-              action={<Button size="sm" label="Autoriser" onPress={() => void requestPermission()} />}>
-              Il ne sert qu’à lire le QR code ; aucune image n’est gardée.
+              title={t('scan.cameraRequired')}
+              action={
+                <Button size="sm" label={t('scan.allow')} onPress={() => void requestPermission()} />
+              }>
+              {t('scan.cameraRequired.message')}
             </Notice>
           )}
 
           {phase.name === 'scanning' && phase.hint && <Notice tone="warning">{phase.hint}</Notice>}
           {phase.name === 'failed' && (
-            <Notice tone="danger" title="Lien non envoyé">
+            <Notice tone="danger" title={t('scan.notSent')}>
               {phase.message}
             </Notice>
           )}
 
-          <Notice tone="secure" title="Chiffré pour cet appareil seulement">
-            Le lien est chiffré avec le secret du QR code et la clé de l’appareil qui l’affiche : le
-            serveur qui le transmet ne peut pas le lire. Ne scannez que des codes affichés sur vos
-            propres écrans.
+          <Notice tone="secure" title={t('scan.e2e')}>
+            {t('scan.e2e.message')}
           </Notice>
         </>
       )}

@@ -10,6 +10,8 @@ import { NotesBrowser } from '@/components/notes-browser';
 import { Notice } from '@/components/notice';
 import { ThemedView } from '@/components/themed-view';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
+import { t as translate } from '@/i18n';
+import { useT } from '@/i18n/language-preference';
 
 /**
  * Dossier privé : notes absentes de la liste et de la recherche ordinaires.
@@ -35,6 +37,7 @@ const NO_LOCK: LocalAuthentication.LocalAuthenticationError[] = [
 ];
 
 export default function PrivateFolderScreen() {
+  const t = useT();
   const [access, setAccessState] = useState<Access>('checking');
   /** Copie de `access`, lisible depuis les écouteurs. */
   const current = useRef<Access>('checking');
@@ -57,8 +60,8 @@ export default function PrivateFolderScreen() {
         return;
       }
       const result = await LocalAuthentication.authenticateAsync({
-        promptMessage: 'Ouvrir le dossier privé',
-        cancelLabel: 'Annuler',
+        promptMessage: translate('settings.private.open'),
+        cancelLabel: translate('common.cancel'),
       });
       if (result.success) {
         setAccess('open');
@@ -67,14 +70,14 @@ export default function PrivateFolderScreen() {
       } else {
         setAccess('locked');
         if (result.error === 'lockout') {
-          setFailure('Trop de tentatives : réessayez dans un moment.');
+          setFailure(translate('private.lockout'));
         } else if (result.error !== 'user_cancel' && result.error !== 'system_cancel') {
-          setFailure('Le déverrouillage a échoué.');
+          setFailure(translate('private.failed'));
         }
       }
     } catch (cause) {
       setAccess('locked');
-      setFailure(`Le déverrouillage est indisponible : ${String(cause)}`);
+      setFailure(translate('private.unavailable', { cause: String(cause) }));
     } finally {
       authenticating.current = false;
     }
@@ -109,16 +112,14 @@ export default function PrivateFolderScreen() {
   if (access === 'open' || access === 'unprotected') {
     return (
       <ThemedView style={styles.container}>
-        <Stack.Screen options={{ title: 'Dossier privé' }} />
+        <Stack.Screen options={{ title: t('nav.private') }} />
         <NotesBrowser
           hidden
           header={
             access === 'unprotected' ? (
               <View style={styles.notice}>
-                <Notice tone="warning" title="Dossier seulement masqué">
-                  Cet appareil n’a ni code, ni empreinte, ni visage enregistré : le dossier
-                  privé s’ouvre sans vérification. Ajoutez un verrouillage d’écran dans les
-                  réglages d’Android pour le protéger.
+                <Notice tone="warning" title={t('private.unprotected')}>
+                  {t('private.unprotected.message')}
                 </Notice>
               </View>
             ) : undefined
@@ -130,16 +131,16 @@ export default function PrivateFolderScreen() {
 
   return (
     <ThemedView style={styles.container}>
-      <Stack.Screen options={{ title: 'Dossier privé' }} />
+      <Stack.Screen options={{ title: t('nav.private') }} />
       <View style={styles.locked}>
         <EmptyState
           icon={Lock}
-          title="Dossier privé verrouillé"
-          message="Déverrouillez avec l’empreinte, le visage ou le code de l’appareil."
+          title={t('private.locked')}
+          message={t('private.locked.message')}
         />
         {failure && <Notice tone="danger">{failure}</Notice>}
         {access === 'locked' && (
-          <Button label="Déverrouiller" icon={Lock} variant="primary" onPress={() => void unlock()} />
+          <Button label={t('lock.unlock')} icon={Lock} variant="primary" onPress={() => void unlock()} />
         )}
       </View>
     </ThemedView>

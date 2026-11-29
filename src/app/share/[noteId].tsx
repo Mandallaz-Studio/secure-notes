@@ -12,6 +12,8 @@ import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { locale, t as translate } from '@/i18n';
+import { useT } from '@/i18n/language-preference';
 import { fromBase64, generateKey, toBase64 } from '@/crypto/aead';
 import { newId } from '@/notes/model';
 import { useNotes } from '@/notes/notes-context';
@@ -46,14 +48,15 @@ const describe = (cause: unknown) =>
   cause instanceof ShareError || cause instanceof SyncError
     ? cause.message
     : cause instanceof QuotaExceededError
-      ? 'Quota de stockage atteint : libérez de la place ou révoquez d’anciens liens.'
-      : `Opération impossible : ${String(cause)}`;
+      ? translate('share.quota')
+      : translate('share.failed', { cause: String(cause) });
 
 export default function ShareScreen() {
   const { noteId } = useLocalSearchParams<{ noteId: string }>();
   const all = noteId === 'all';
   const theme = useTheme();
   const router = useRouter();
+  const t = useT();
   const { keys } = useVault();
   const { store } = useNotes();
   const { remote, config } = useSync();
@@ -101,10 +104,9 @@ export default function ShareScreen() {
   if (!remote || !wrapKey || !store) {
     return (
       <Screen>
-        <Stack.Screen options={{ title: 'Partage par lien' }} />
-        <Notice tone="info" title="Synchronisation requise">
-          Le partage par lien dépose une copie chiffrée de la note sur le serveur : activez
-          d’abord la synchronisation dans les réglages.
+        <Stack.Screen options={{ title: t('nav.share') }} />
+        <Notice tone="info" title={t('share.syncRequired')}>
+          {t('share.syncRequired.message')}
         </Notice>
       </Screen>
     );
@@ -115,7 +117,7 @@ export default function ShareScreen() {
     setError(null);
     try {
       const note = await store.getNote(noteId);
-      if (!note) throw new ShareError('Cette note n’existe plus.');
+      if (!note) throw new ShareError(t('note.missing'));
       const id = newId();
       const key = generateKey();
       const now = Date.now();
@@ -134,9 +136,9 @@ export default function ShareScreen() {
 
   const revoke = async (row: ShareRow) => {
     const confirmed = await confirmDestructive({
-      title: 'Révoquer ce lien ?',
-      message: 'Il cessera de fonctionner pour tout le monde, immédiatement.',
-      confirmLabel: 'Révoquer',
+      title: t('share.revokeTitle'),
+      message: t('share.revokeMessage'),
+      confirmLabel: t('share.revoke'),
     });
     if (!confirmed) return;
     setError(null);
@@ -164,21 +166,18 @@ export default function ShareScreen() {
 
   return (
     <Screen>
-      <Stack.Screen options={{ title: all ? 'Liens de partage' : 'Partage par lien' }} />
-      <Notice tone="secure" title="La clé reste dans le lien">
-        Un lien donne accès à une copie de la note telle qu’elle est au moment du partage, sans
-        ses fichiers joints. Toute personne qui a le lien peut la lire ; la clé de déchiffrement
-        n’est jamais envoyée au serveur. Mettre la note à la corbeille révoque ses liens.
+      <Stack.Screen options={{ title: all ? t('settings.sharing.links') : t('nav.share') }} />
+      <Notice tone="secure" title={t('share.keyInLink')}>
+        {t('share.keyInLink.message')}
       </Notice>
       {SHARE_SITE === '' && (
         <ThemedText type="callout" themeColor="inkMuted">
-          Aucun site de lecture n’est configuré : les liens ne s’ouvrent que sur un appareil où
-          Secure Notes est installée.
+          {t('share.noSite')}
         </ThemedText>
       )}
       {!all && (
         <Button
-          label={busy ? 'Création…' : 'Créer un lien'}
+          label={busy ? t('share.creating') : t('share.create')}
           icon={Link2}
           variant="primary"
           disabled={busy}
@@ -186,11 +185,11 @@ export default function ShareScreen() {
         />
       )}
       {error && <Notice tone="danger">{error}</Notice>}
-      {rows === null && !error && <ThemedText themeColor="inkMuted">Chargement…</ThemedText>}
+      {rows === null && !error && <ThemedText themeColor="inkMuted">{t('common.loading')}</ThemedText>}
       {rows?.length === 0 && (
         <EmptyState
           icon={Link2}
-          title={all ? 'Aucun lien actif' : 'Aucun lien actif pour cette note'}
+          title={all ? t('share.none') : t('share.noneForNote')}
         />
       )}
       {rows?.map((row) => (
@@ -199,11 +198,11 @@ export default function ShareScreen() {
           style={[styles.row, { borderColor: theme.border, backgroundColor: theme.surface }]}>
           {all && (
             <ThemedText type="headline" numberOfLines={1}>
-              {row.title === '' ? 'Sans titre' : row.title}
+              {row.title === '' ? t('common.untitled') : row.title}
             </ThemedText>
           )}
           <ThemedText type="caption" themeColor="inkSubtle">
-            Créé le {new Date(row.createdAt).toLocaleString('fr-FR')}
+            {t('share.createdAt', { date: new Date(row.createdAt).toLocaleString(locale()) })}
           </ThemedText>
           <ThemedText
             type="code"
@@ -217,25 +216,30 @@ export default function ShareScreen() {
             <Button
               size="sm"
               icon={Copy}
-              label={copied === row.id ? 'Copié' : 'Copier'}
+              label={copied === row.id ? t('share.copied') : t('share.copy')}
               onPress={() => void copy(row)}
             />
             <Button
               size="sm"
               variant="ghost"
               icon={Share2}
-              label="Envoyer"
+              label={t('share.send')}
               onPress={() => void Share.share({ message: row.link })}
             />
             <Button
               size="sm"
               variant="ghost"
               icon={ScanQrCode}
-              label="QR code"
+              label={t('share.qr')}
               onPress={() => sendByQr(row)}
             />
             <View style={styles.revoke}>
-              <Button size="sm" variant="danger" label="Révoquer" onPress={() => void revoke(row)} />
+              <Button
+                size="sm"
+                variant="danger"
+                label={t('share.revoke')}
+                onPress={() => void revoke(row)}
+              />
             </View>
           </View>
         </View>

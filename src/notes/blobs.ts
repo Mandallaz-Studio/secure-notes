@@ -1,5 +1,6 @@
 import { utf8Encode } from '@/crypto/aead';
 import { base64ToBytes, bytesToBase64 } from '@/crypto/base64';
+import { getLanguage, t } from '@/i18n';
 import { newId } from '@/notes/model';
 import { parseDoc, type RichNode } from '@/notes/rich-text';
 import type { Note, NoteStore } from '@/notes/types';
@@ -56,6 +57,9 @@ export function imageMimeOf(bytes: Uint8Array): string {
   return 'image/jpeg';
 }
 
+const escapeXml = (text: string) =>
+  text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
 /** Image affichée à la place d'un blob qui n'est pas encore sur cet appareil. */
 function placeholderFor(id: string): string {
   // L'identifiant rend l'adresse unique : elle peut ainsi être reconvertie en référence.
@@ -63,7 +67,7 @@ function placeholderFor(id: string): string {
     `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="120"><!-- ${id} -->` +
     '<rect width="320" height="120" rx="8" fill="#8884"/>' +
     '<text x="160" y="66" font-family="sans-serif" font-size="14" fill="#888" ' +
-    'text-anchor="middle">Image en cours de téléchargement…</text></svg>';
+    `text-anchor="middle">${escapeXml(t('blobs.downloading'))}</text></svg>`;
   return `data:image/svg+xml;base64,${bytesToBase64(utf8Encode(svg))}`;
 }
 
@@ -168,9 +172,10 @@ export async function toStoredImages(
   return stored;
 }
 
-/** Taille lisible : « 340 Ko », « 2,4 Mo ». */
+/** Taille lisible : « 340 Ko », « 2,4 Mo » (« 340 KB », « 2.4 MB » en anglais). */
 export function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} o`;
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} Ko`;
-  return `${(bytes / (1024 * 1024)).toFixed(1).replace('.', ',')} Mo`;
+  if (bytes < 1024) return t('bytes.b', { value: bytes });
+  if (bytes < 1024 * 1024) return t('bytes.kb', { value: Math.round(bytes / 1024) });
+  const value = (bytes / (1024 * 1024)).toFixed(1);
+  return t('bytes.mb', { value: getLanguage() === 'fr' ? value.replace('.', ',') : value });
 }

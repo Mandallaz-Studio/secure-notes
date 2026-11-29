@@ -4,11 +4,14 @@ import { StyleSheet, View } from 'react-native';
 import { Icon } from '@/components/icon';
 import { ThemedText } from '@/components/themed-text';
 import { Spacing, type ThemeColor } from '@/constants/theme';
+import { locale } from '@/i18n';
+import { useT } from '@/i18n/language-preference';
 import { useSync } from '@/sync/sync-context';
 
 /** Ligne d'état discrète sous le titre de la liste des notes. */
 export function SyncStatus() {
   const { config, status } = useSync();
+  const t = useT();
 
   let icon: LucideIcon;
   let iconColor: ThemeColor = 'inkSubtle';
@@ -16,21 +19,26 @@ export function SyncStatus() {
   let text: string;
   if (!config.enabled) {
     icon = CloudOff;
-    text = 'Hors ligne · notes sur cet appareil';
+    text = t('syncStatus.offline');
   } else if (status.state === 'syncing') {
     icon = RefreshCw;
-    text = 'Synchronisation…';
+    text = t('syncStatus.syncing');
   } else if (status.state === 'error') {
     icon = TriangleAlert;
     iconColor = textColor = 'danger';
-    text = 'Synchronisation en échec · voir les réglages';
+    text = t('syncStatus.failed');
   } else if (status.lastSyncAt) {
     icon = Cloud;
     iconColor = 'success';
-    text = `Synchronisé à ${new Date(status.lastSyncAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`;
+    text = t('syncStatus.syncedAt', {
+      time: new Date(status.lastSyncAt).toLocaleTimeString(locale(), {
+        hour: '2-digit',
+        minute: '2-digit',
+      }),
+    });
   } else {
     icon = Cloud;
-    text = 'Pas encore synchronisé';
+    text = t('settings.sync.never');
   }
 
   return (

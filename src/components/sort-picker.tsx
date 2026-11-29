@@ -15,13 +15,15 @@ import { ListRow } from '@/components/list-group';
 import { ThemedText } from '@/components/themed-text';
 import { MaxContentWidth, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import type { MessageKey } from '@/i18n';
+import { useT } from '@/i18n/language-preference';
 import type { NoteSort } from '@/notes/types';
 
-export const SORT_OPTIONS: { value: NoteSort; label: string; icon: LucideIcon }[] = [
-  { value: 'updated-desc', label: 'Modifiées récemment d’abord', icon: CalendarArrowDown },
-  { value: 'updated-asc', label: 'Modifiées anciennement d’abord', icon: CalendarArrowUp },
-  { value: 'title-asc', label: 'Titre de A à Z', icon: ArrowDownAZ },
-  { value: 'title-desc', label: 'Titre de Z à A', icon: ArrowDownZA },
+export const SORT_OPTIONS: { value: NoteSort; label: MessageKey; icon: LucideIcon }[] = [
+  { value: 'updated-desc', label: 'sort.updatedDesc', icon: CalendarArrowDown },
+  { value: 'updated-asc', label: 'sort.updatedAsc', icon: CalendarArrowUp },
+  { value: 'title-asc', label: 'sort.titleAsc', icon: ArrowDownAZ },
+  { value: 'title-desc', label: 'sort.titleDesc', icon: ArrowDownZA },
 ];
 
 type SortPickerProps = {
@@ -35,10 +37,11 @@ type SortPickerProps = {
 export function SortPicker({ visible, value, onPick, onClose }: SortPickerProps) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
+  const t = useT();
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable accessibilityLabel="Fermer" style={styles.backdrop} onPress={onClose} />
+      <Pressable accessibilityLabel={t('common.close')} style={styles.backdrop} onPress={onClose} />
       <View
         style={[
           styles.sheet,
@@ -49,14 +52,14 @@ export function SortPicker({ visible, value, onPick, onClose }: SortPickerProps)
           },
         ]}>
         <ThemedText type="headline" accessibilityRole="header" style={styles.title}>
-          Trier les notes
+          {t('sort.title')}
         </ThemedText>
         <View>
           {SORT_OPTIONS.map((option) => (
             <ListRow
               key={option.value}
               icon={option.icon}
-              label={option.label}
+              label={t(option.label)}
               tone={option.value === value ? 'accent' : 'default'}
               trailing={option.value === value ? <Icon icon={Check} color="accent" /> : undefined}
               onPress={() => onPick(option.value)}
@@ -64,9 +67,9 @@ export function SortPicker({ visible, value, onPick, onClose }: SortPickerProps)
           ))}
         </View>
         <ThemedText type="caption" themeColor="inkSubtle" style={styles.title}>
-          Les notes mises en avant restent en tête de liste.
+          {t('sort.pinnedFirst')}
         </ThemedText>
-        <Button label="Annuler" variant="ghost" onPress={onClose} />
+        <Button label={t('common.cancel')} variant="ghost" onPress={onClose} />
       </View>
     </Modal>
   );

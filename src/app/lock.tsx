@@ -9,11 +9,13 @@ import { Notice } from '@/components/notice';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
+import { useT } from '@/i18n/language-preference';
 import { useVault, type UnlockResult } from '@/vault/vault-context';
 
 type Failure = Exclude<UnlockResult, 'ok'>;
 
 export default function LockScreen() {
+  const t = useT();
   const { unlock, destroy, restoreWithPhrase, biometricEnabled, keyProblem } = useVault();
   // Clé illisible ou absente au démarrage : on le dit d'emblée, sans attendre un essai.
   const [failure, setFailure] = useState<Failure | null>(keyProblem);
@@ -31,10 +33,9 @@ export default function LockScreen() {
 
   const reset = async () => {
     const confirmed = await confirmDestructive({
-      title: 'Supprimer le coffre de cet appareil ?',
-      message:
-        'Vous devrez saisir vos 24 mots pour retrouver vos notes. Sans eux, elles seront définitivement perdues.',
-      confirmLabel: 'Supprimer',
+      title: t('vault.destroy.title'),
+      message: t('vault.destroy.message'),
+      confirmLabel: t('common.delete'),
     });
     if (confirmed) {
       await destroy();
@@ -49,19 +50,19 @@ export default function LockScreen() {
           // Sans clé, rien à réessayer ; et surtout rien à effacer : la phrase
           // rouvre la base restée sur l'appareil.
           <View style={styles.block}>
-            <Button label="Restaurer avec la phrase" variant="primary" onPress={restoreWithPhrase} />
+            <Button label={t('lock.restore')} variant="primary" onPress={restoreWithPhrase} />
           </View>
         ) : (
           <View style={styles.block}>
             <Button
-              label={failure === 'unreadable' ? 'Réessayer' : 'Déverrouiller'}
+              label={failure === 'unreadable' ? t('lock.retry') : t('lock.unlock')}
               icon={biometricEnabled ? Fingerprint : LockKeyhole}
               variant="primary"
               disabled={busy}
               onPress={tryUnlock}
             />
             {failure !== null && (
-              <Button label="Supprimer et restaurer avec la phrase" variant="danger" onPress={reset} />
+              <Button label={t('lock.reset')} variant="danger" onPress={reset} />
             )}
           </View>
         )
@@ -69,30 +70,25 @@ export default function LockScreen() {
       <View style={styles.hero}>
         <Logo size={72} />
         <ThemedText type="display" accessibilityRole="header" style={styles.center}>
-          Coffre verrouillé
+          {t('lock.title')}
         </ThemedText>
         <ThemedText themeColor="inkMuted" style={styles.center}>
-          Authentifiez-vous pour accéder à vos notes.
+          {t('lock.message')}
         </ThemedText>
       </View>
       {failure === 'cancelled' && (
-        <Notice tone="danger" title="Déverrouillage échoué ou annulé">
-          {biometricEnabled
-            ? 'Si les empreintes ou le visage enregistrés sur ce téléphone ont changé, la clé n’est plus récupérable : restaurez le coffre avec vos 24 mots.'
-            : 'Réessayez avec le code, le schéma, l’empreinte ou le visage de l’appareil.'}
+        <Notice tone="danger" title={t('lock.cancelled')}>
+          {biometricEnabled ? t('lock.cancelled.biometric') : t('lock.cancelled.device')}
         </Notice>
       )}
       {failure === 'unreadable' && (
-        <Notice tone="warning" title="Clé momentanément illisible">
-          Le téléphone n’a pas rendu la clé du coffre. C’est souvent passager : réessayez, ou
-          redémarrez le téléphone. Vos notes sont intactes ; ne supprimez le coffre que si vous
-          avez vos 24 mots.
+        <Notice tone="warning" title={t('lock.unreadable')}>
+          {t('lock.unreadable.message')}
         </Notice>
       )}
       {failure === 'missing' && (
-        <Notice tone="danger" title="Clé introuvable">
-          La clé du coffre n’est plus sur ce téléphone : restaurez le coffre avec vos 24 mots. Les
-          notes restées sur l’appareil seront retrouvées.
+        <Notice tone="danger" title={t('lock.missing')}>
+          {t('lock.missing.message')}
         </Notice>
       )}
     </Screen>

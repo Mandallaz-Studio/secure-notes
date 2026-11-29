@@ -13,6 +13,7 @@ import { TextField } from '@/components/text-field';
 import { Icon } from '@/components/icon';
 import { Sizes, Spacing, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { useT } from '@/i18n/language-preference';
 import { createCategory, foldText, renamed } from '@/notes/model';
 import { useCategories, useNotes } from '@/notes/notes-context';
 import type { Category } from '@/notes/types';
@@ -21,6 +22,7 @@ import type { Category } from '@/notes/types';
 const now = () => Date.now();
 
 export default function CategoriesScreen() {
+  const t = useT();
   const { store, invalidate } = useNotes();
   const categories = useCategories();
   const [newName, setNewName] = useState('');
@@ -45,9 +47,9 @@ export default function CategoriesScreen() {
 
   const remove = async (category: Category) => {
     const confirmed = await confirmDestructive({
-      title: `Supprimer « ${category.name} » ?`,
-      message: 'Les notes de cette catégorie sont conservées, sans catégorie.',
-      confirmLabel: 'Supprimer',
+      title: t('categories.deleteTitle', { name: category.name }),
+      message: t('categories.deleteMessage'),
+      confirmLabel: t('common.delete'),
     });
     if (confirmed && store) {
       await store.deleteCategory(category.id, now());
@@ -57,22 +59,22 @@ export default function CategoriesScreen() {
 
   return (
     <Screen>
-      <ListGroup title="Nouvelle catégorie">
+      <ListGroup title={t('categories.new')}>
         <ListItem>
           <View style={styles.row}>
             <View style={styles.flex}>
               <TextField
-                accessibilityLabel="Nom de la nouvelle catégorie"
-                placeholder="Ex. Clients"
+                accessibilityLabel={t('categories.new.label')}
+                placeholder={t('categories.new.placeholder')}
                 value={newName}
-                error={nameTaken(newName) ? 'Cette catégorie existe déjà.' : undefined}
+                error={nameTaken(newName) ? t('categories.exists') : undefined}
                 onChangeText={setNewName}
                 onSubmitEditing={add}
                 returnKeyType="done"
               />
             </View>
             <Button
-              label="Ajouter"
+              label={t('categories.add')}
               icon={Plus}
               variant="primary"
               disabled={newName.trim() === '' || nameTaken(newName)}
@@ -85,11 +87,11 @@ export default function CategoriesScreen() {
       {categories.length === 0 ? (
         <EmptyState
           icon={Tag}
-          title="Aucune catégorie"
-          message="Les catégories rangent vos notes et servent de filtre dans la liste."
+          title={t('categories.empty')}
+          message={t('categories.empty.message')}
         />
       ) : (
-        <ListGroup title="Catégories" footer="Touchez un nom pour le modifier.">
+        <ListGroup title={t('nav.categories')} footer={t('categories.footer')}>
           {categories.map((category) => (
             <CategoryRow
               key={category.id}
@@ -114,12 +116,13 @@ function CategoryRow({ category, onRename, onRemove }: CategoryRowProps) {
   const [name, setName] = useState(category.name);
 
   const theme = useTheme();
+  const t = useT();
 
   return (
     <View style={styles.categoryRow}>
       <Icon icon={Tag} color="inkMuted" />
       <TextInput
-        accessibilityLabel={`Nom de la catégorie ${category.name}`}
+        accessibilityLabel={t('categories.name.label', { name: category.name })}
         value={name}
         onChangeText={setName}
         onEndEditing={() => onRename(name)}
@@ -130,7 +133,7 @@ function CategoryRow({ category, onRename, onRemove }: CategoryRowProps) {
       />
       <IconButton
         icon={Trash2}
-        label={`Supprimer la catégorie ${category.name}`}
+        label={t('categories.delete.label', { name: category.name })}
         tone="danger"
         onPress={onRemove}
       />

@@ -1,6 +1,7 @@
 import * as SecureStore from 'expo-secure-store';
 
 import { fromHex, toHex } from '@/crypto/vectors';
+import { t } from '@/i18n';
 import { getPref, removePref, setPref } from '@/storage/prefs';
 
 /**
@@ -50,11 +51,11 @@ export async function saveMasterKey(masterKey: Uint8Array, biometric: boolean): 
     await SecureStore.setItemAsync(SLOTS[next], toHex(masterKey), {
       keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
       requireAuthentication: biometric,
-      authenticationPrompt: 'Protéger le coffre',
+      authenticationPrompt: t('vault.prompt.protect'),
     });
     setPref(PREF_SLOT, String(next));
     if (activeSlot() !== next) {
-      throw new Error("Le choix de l'emplacement de la clé n'a pas pu être enregistré.");
+      throw new Error(t('vault.slotFailed'));
     }
   } catch (error) {
     await SecureStore.deleteItemAsync(SLOTS[next]).catch(() => {});
@@ -72,7 +73,7 @@ export async function saveMasterKey(masterKey: Uint8Array, biometric: boolean): 
 export async function loadMasterKey(biometric: boolean): Promise<Uint8Array | null> {
   const hex = await SecureStore.getItemAsync(SLOTS[activeSlot()], {
     requireAuthentication: biometric,
-    authenticationPrompt: 'Déverrouiller le coffre',
+    authenticationPrompt: t('vault.prompt.unlock'),
   });
   return hex ? fromHex(hex) : null;
 }

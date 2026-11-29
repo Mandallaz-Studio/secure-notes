@@ -1,5 +1,6 @@
 import { fromBase64, keyedHash, toBase64 } from '@/crypto/aead';
 import type { VaultKeys } from '@/crypto/keys';
+import { t } from '@/i18n';
 import {
   QuotaExceededError,
   type BlobRemote,
@@ -38,9 +39,7 @@ export class SyncError extends Error {}
 /** Le compte a été fermé : le coffre a été recréé, avec une nouvelle phrase, sur un autre appareil. */
 export class AccountClosedError extends SyncError {
   constructor() {
-    super(
-      'Ce coffre a été remplacé par un nouveau (nouvelle phrase de récupération) depuis un autre appareil : son compte est fermé et ne reçoit plus rien. Exportez au besoin les notes de cet appareil, puis supprimez ce coffre et restaurez le nouveau avec sa phrase.',
-    );
+    super(t('sync.accountClosed'));
   }
 }
 
@@ -50,9 +49,7 @@ export class AccountClosedError extends SyncError {
  */
 export class ShareTakenError extends SyncError {
   constructor() {
-    super(
-      'Ce lien de partage a été repris par un autre compte : il ne montre plus votre note. Prévenez ses destinataires.',
-    );
+    super(t('sync.shareTaken'));
   }
 }
 
@@ -63,11 +60,11 @@ export class ShareTakenError extends SyncError {
 export function normalizeInstanceUrl(input: string, allowHttp = false): string {
   const match = /^(https?):\/\/([^/?#\s]+)([^?#\s]*)$/i.exec(input.trim());
   if (!match) {
-    throw new SyncError("Adresse d'instance invalide (attendu : https://…).");
+    throw new SyncError(t('sync.invalidUrl'));
   }
   const scheme = match[1].toLowerCase();
   if (scheme !== 'https' && !allowHttp) {
-    throw new SyncError("L'adresse de l'instance doit commencer par https://.");
+    throw new SyncError(t('sync.httpsRequired'));
   }
   return `${scheme}://${match[2].toLowerCase()}${match[3].replace(/\/+$/, '')}`;
 }
@@ -153,7 +150,7 @@ export class SupabaseRemote implements SyncRemote, BlobRemote {
         text = await response.text();
       }
     } catch {
-      throw new SyncError('Instance injoignable (pas de réseau, ou adresse incorrecte).');
+      throw new SyncError(t('sync.unreachableInstance'));
     } finally {
       clearTimeout(timer);
     }
@@ -197,29 +194,23 @@ export class SupabaseRemote implements SyncRemote, BlobRemote {
       return;
     }
     if (login.status === 401 || login.status === 403 || login.status === 404) {
-      throw new SyncError(
-        `L'instance a refusé la connexion (${SupabaseRemote.describe(login)}). Vérifiez l'adresse et la clé.`,
-      );
+      throw new SyncError(t('sync.loginRefused', { detail: SupabaseRemote.describe(login) }));
     }
     if (login.status !== 400) {
-      throw new SyncError(`Connexion impossible (${SupabaseRemote.describe(login)}).`);
+      throw new SyncError(t('sync.loginFailed', { detail: SupabaseRemote.describe(login) }));
     }
 
     // Identifiants inconnus : premier usage de ce coffre sur cette instance.
     const signup = await this.send('POST', '/auth/v1/signup', this.credentials);
     if (this.adopt(signup)) return;
     if (signup.status === 200) {
-      throw new SyncError(
-        "L'instance exige une confirmation par e-mail : désactivez « Confirm email » dans ses réglages d'authentification.",
-      );
+      throw new SyncError(t('sync.confirmEmail'));
     }
     const code = ((signup.body ?? {}) as Json).error_code;
     if (signup.status === 422 && code === 'user_already_exists') {
-      throw new SyncError(
-        'Ce coffre a déjà un compte sur cette instance, créé sous une autre adresse : utilisez exactement la même adresse que sur vos autres appareils.',
-      );
+      throw new SyncError(t('sync.otherAddress'));
     }
-    throw new SyncError(`Création du compte impossible (${SupabaseRemote.describe(signup)}).`);
+    throw new SyncError(t('sync.signupFailed', { detail: SupabaseRemote.describe(signup) }));
   }
 
   private async ensureSession(): Promise<void> {
@@ -262,7 +253,7 @@ export class SupabaseRemote implements SyncRemote, BlobRemote {
   private async chunkPath(id: string, index: number): Promise<string> {
     await this.ensureSession();
     const userId = this.session?.userId;
-    if (!userId) throw new SyncError("L'instance n'a pas indiqué l'identifiant du compte.");
+    if (!userId) throw new SyncError(t('sync.noUserId'));
     return `${userId}/${id}/${index}`;
   }
 
@@ -277,32 +268,24 @@ export class SupabaseRemote implements SyncRemote, BlobRemote {
 
   private static failStorage(reply: Reply): never {
     if (SupabaseRemote.storageCode(reply) === 404) {
-      throw new SyncError(
-        "L'instance n'est pas à jour pour Secure Notes (bucket « attachments » absent) : appliquez les migrations du dossier supabase/migrations.",
-      );
+      SupabaseRemote.failOutdated(t('sync.missing.bucket'));
     }
-    throw new SyncError(`Le stockage a refusé la requête (${SupabaseRemote.describe(reply)}).`);
+    throw new SyncError(t('sync.storageRefused', { detail: SupabaseRemote.describe(reply) }));
   }
 
   private static failOutdated(missing: string): never {
-    throw new SyncError(
-      `L'instance n'est pas à jour pour Secure Notes (${missing}) : appliquez les migrations du dossier supabase/migrations.`,
-    );
+    throw new SyncError(t('sync.outdated', { missing }));
   }
 
   private static fail(reply: Reply): never {
     const message = ((reply.body ?? {}) as Json).message;
     if (typeof message === 'string' && message.includes('storage_quota_exceeded')) {
-      throw new SyncError(
-        'Quota du compte atteint sur le serveur : les modifications restent sur cet appareil. Supprimez des fichiers joints, videz la corbeille, ou faites augmenter le quota du compte.',
-      );
+      throw new SyncError(t('sync.quota'));
     }
     if (reply.status === 404) {
-      throw new SyncError(
-        "L'instance n'est pas à jour pour Secure Notes (table absente) : appliquez les migrations du dossier supabase/migrations.",
-      );
+      SupabaseRemote.failOutdated(t('sync.missing.table'));
     }
-    throw new SyncError(`Le serveur a refusé la requête (${SupabaseRemote.describe(reply)}).`);
+    throw new SyncError(t('sync.refused', { detail: SupabaseRemote.describe(reply) }));
   }
 
   private static seqOf(reply: Reply): number | null {
@@ -318,7 +301,7 @@ export class SupabaseRemote implements SyncRemote, BlobRemote {
     if (reply.status !== 200 || !Array.isArray(reply.body)) SupabaseRemote.fail(reply);
     return (reply.body as Json[]).map((row) => {
       if (typeof row.id !== 'string' || typeof row.seq !== 'number') {
-        throw new SyncError('Réponse du serveur inattendue.');
+        throw new SyncError(t('sync.unexpected'));
       }
       return {
         id: row.id,
@@ -386,7 +369,7 @@ export class SupabaseRemote implements SyncRemote, BlobRemote {
       typeof row.chunk_count !== 'number' ||
       typeof row.size_bytes !== 'number'
     ) {
-      throw new SyncError('Réponse du serveur inattendue.');
+      throw new SyncError(t('sync.unexpected'));
     }
     return { wrappedKey: row.wrapped_key, chunkCount: row.chunk_count, sizeBytes: row.size_bytes };
   }
@@ -402,7 +385,7 @@ export class SupabaseRemote implements SyncRemote, BlobRemote {
     if (reply.status === 409) return false;
     const body = (reply.body ?? {}) as Json;
     if (typeof body.message === 'string' && body.message.includes('storage_quota_exceeded')) {
-      throw new QuotaExceededError('Quota de stockage atteint');
+      throw new QuotaExceededError(t('sync.quotaShort'));
     }
     SupabaseRemote.fail(reply);
   }
@@ -418,7 +401,7 @@ export class SupabaseRemote implements SyncRemote, BlobRemote {
       // Refus par la politique du bucket : le quota est atteint, sauf autre cause.
       const usage = await this.getUsage();
       if (usage && usage.usedBytes >= usage.quotaBytes) {
-        throw new QuotaExceededError('Quota de stockage atteint');
+        throw new QuotaExceededError(t('sync.quotaShort'));
       }
     }
     SupabaseRemote.failStorage(reply);
@@ -474,7 +457,7 @@ export class SupabaseRemote implements SyncRemote, BlobRemote {
     }
     const body = (reply.body ?? {}) as Json;
     if (typeof body.message === 'string' && body.message.includes('storage_quota_exceeded')) {
-      throw new QuotaExceededError('Quota de stockage atteint');
+      throw new QuotaExceededError(t('sync.quotaShort'));
     }
     // Identifiant d'un lien révoqué : il ne peut plus resservir (voir la
     // migration « share_tombstones »). Un identifiant neuf n'y tombe jamais.
@@ -488,7 +471,7 @@ export class SupabaseRemote implements SyncRemote, BlobRemote {
   async accountUserId(): Promise<string> {
     await this.ensureSession();
     const userId = this.session?.userId;
-    if (!userId) throw new SyncError("L'instance n'a pas indiqué l'identifiant du compte.");
+    if (!userId) throw new SyncError(t('sync.noUserId'));
     return userId;
   }
 
@@ -496,7 +479,7 @@ export class SupabaseRemote implements SyncRemote, BlobRemote {
   async acceptSharesFrom(predecessor: string): Promise<void> {
     const reply = await this.rest('POST', '/rpc/accept_shares_from', { predecessor });
     if (reply.status === 204 || reply.status === 200) return;
-    if (reply.status === 404) SupabaseRemote.failOutdated('transfert des liens absent');
+    if (reply.status === 404) SupabaseRemote.failOutdated(t('sync.missing.shareTransfer'));
     SupabaseRemote.fail(reply);
   }
 
@@ -517,9 +500,9 @@ export class SupabaseRemote implements SyncRemote, BlobRemote {
     if (reply.status === 200) return reply.body === true;
     const message = ((reply.body ?? {}) as Json).message;
     if (typeof message === 'string' && message.includes('storage_quota_exceeded')) {
-      throw new QuotaExceededError('Quota de stockage atteint');
+      throw new QuotaExceededError(t('sync.quotaShort'));
     }
-    if (reply.status === 404) SupabaseRemote.failOutdated('transfert des liens absent');
+    if (reply.status === 404) SupabaseRemote.failOutdated(t('sync.missing.shareTransfer'));
     SupabaseRemote.fail(reply);
   }
 
@@ -563,13 +546,13 @@ export class SupabaseRemote implements SyncRemote, BlobRemote {
     const reply = await this.rest('POST', '/handoffs', { id: channel, payload });
     if (reply.status === 201) return;
     if (reply.status === 409) {
-      throw new SyncError('Ce QR code a déjà servi : affichez-en un nouveau.');
+      throw new SyncError(t('sync.handoffUsed'));
     }
     const message = ((reply.body ?? {}) as Json).message;
     if (typeof message === 'string' && message.includes('handoff_limit')) {
-      throw new SyncError('Trop d’envois en attente : réessayez dans quelques minutes.');
+      throw new SyncError(t('sync.handoffLimit'));
     }
-    if (reply.status === 404) SupabaseRemote.failOutdated('envoi par QR code absent');
+    if (reply.status === 404) SupabaseRemote.failOutdated(t('sync.missing.handoff'));
     SupabaseRemote.fail(reply);
   }
 
@@ -598,12 +581,10 @@ export class SupabaseRemote implements SyncRemote, BlobRemote {
     if (reply.status === 204 || reply.status === 200) return;
     const message = ((reply.body ?? {}) as Json).message;
     if (typeof message === 'string' && message.includes('attachments_remaining')) {
-      throw new SyncError("Des fichiers de l'ancien compte restent sur le serveur : réessayez.");
+      throw new SyncError(t('sync.attachmentsRemaining'));
     }
     if (reply.status === 404) {
-      throw new SyncError(
-        "L'instance n'est pas à jour pour Secure Notes (fermeture de compte absente) : appliquez les migrations du dossier supabase/migrations.",
-      );
+      SupabaseRemote.failOutdated(t('sync.missing.closeAccount'));
     }
     SupabaseRemote.fail(reply);
   }
@@ -651,26 +632,26 @@ export async function fetchSharedNote(
     // taille. Annoncée trop grande, la réponse n'est pas lue du tout.
     if (Number(response.headers?.get('content-length') ?? 0) > MAX_SHARED_REPLY_CHARS) {
       controller.abort();
-      throw new SyncError('Réponse du serveur trop volumineuse.');
+      throw new SyncError(t('sync.tooLarge'));
     }
     text = await response.text();
   } catch (cause) {
     if (cause instanceof SyncError) throw cause;
-    throw new SyncError('Serveur injoignable : vérifiez votre connexion.');
+    throw new SyncError(t('sync.unreachable'));
   } finally {
     clearTimeout(timer);
   }
   if (text.length > MAX_SHARED_REPLY_CHARS) {
-    throw new SyncError('Réponse du serveur trop volumineuse.');
+    throw new SyncError(t('sync.tooLarge'));
   }
   if (status === 404) {
-    throw new SyncError("Ce serveur ne propose pas le partage de notes (instance pas à jour).");
+    throw new SyncError(t('sync.noSharing'));
   }
-  if (status !== 200) throw new SyncError(`Le serveur a refusé la lecture (${status}).`);
+  if (status !== 200) throw new SyncError(t('sync.readRefused', { status }));
   try {
     const body: unknown = text === '' ? null : JSON.parse(text);
     return typeof body === 'string' && body !== '' ? body : null;
   } catch {
-    throw new SyncError('Réponse du serveur inattendue.');
+    throw new SyncError(t('sync.unexpected'));
   }
 }

@@ -29,6 +29,7 @@ import { SearchField } from '@/components/text-field';
 import { ThemedText } from '@/components/themed-text';
 import { MaxContentWidth, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { useT } from '@/i18n/language-preference';
 import { deleteNotes, updateNotes } from '@/notes/bulk';
 import { formatNoteDate } from '@/notes/format';
 import { restored, trashed, withArchived, withCategory } from '@/notes/model';
@@ -36,39 +37,28 @@ import { useCategories, useNoteList, useNotes } from '@/notes/notes-context';
 import { useNoteSort } from '@/notes/sort-preference';
 import type { Note, NoteSummary, NoteView } from '@/notes/types';
 
-const VIEWS: { value: NoteView; label: string }[] = [
-  { value: 'active', label: 'Notes' },
-  { value: 'archived', label: 'Archives' },
-  { value: 'trash', label: 'Corbeille' },
-];
-
-const SEARCH_PLACEHOLDER: Record<NoteView, string> = {
-  active: 'Rechercher dans les notes',
-  archived: 'Rechercher dans les archives',
-  trash: 'Rechercher dans la corbeille',
-};
-
 function EmptyList({ view, filtered, hidden }: { view: NoteView; filtered: boolean; hidden: boolean }) {
-  if (filtered) return <EmptyState icon={Search} title="Aucune note ne correspond" />;
+  const t = useT();
+  if (filtered) return <EmptyState icon={Search} title={t('browser.noMatch')} />;
   switch (view) {
     case 'active':
       return hidden ? (
         <EmptyState
           icon={Lock}
-          title="Le dossier privé est vide"
-          message="Ses notes n’apparaissent ni dans la liste ni dans la recherche ordinaires. Créez-en une ici, ou déplacez-y une note depuis son en-tête."
+          title={t('browser.privateEmpty')}
+          message={t('browser.privateEmpty.message')}
         />
       ) : (
         <EmptyState
           icon={FileText}
-          title="Aucune note"
-          message="Vos notes sont chiffrées avant d’être enregistrées. Touchez « Nouvelle note » pour commencer."
+          title={t('browser.empty')}
+          message={t('browser.empty.message')}
         />
       );
     case 'archived':
-      return <EmptyState icon={Archive} title="Aucune note archivée" />;
+      return <EmptyState icon={Archive} title={t('browser.archivedEmpty')} />;
     case 'trash':
-      return <EmptyState icon={Trash2} title="La corbeille est vide" />;
+      return <EmptyState icon={Trash2} title={t('browser.trashEmpty')} />;
   }
 }
 
@@ -88,6 +78,7 @@ export function NotesBrowser({ hidden, header }: NotesBrowserProps) {
   const theme = useTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const t = useT();
   const { store, error, invalidate } = useNotes();
   const categories = useCategories();
   const [view, setView] = useState<NoteView>('active');
@@ -95,7 +86,18 @@ export function NotesBrowser({ hidden, header }: NotesBrowserProps) {
   const [search, setSearch] = useState('');
   const [sort, setSort] = useNoteSort();
   const [sorting, setSorting] = useState(false);
-  const sortLabel = SORT_OPTIONS.find((option) => option.value === sort)?.label;
+  const sortOption = SORT_OPTIONS.find((option) => option.value === sort);
+  const sortLabel = sortOption ? t(sortOption.label) : '';
+  const views: { value: NoteView; label: string }[] = [
+    { value: 'active', label: t('browser.view.active') },
+    { value: 'archived', label: t('browser.view.archived') },
+    { value: 'trash', label: t('browser.view.trash') },
+  ];
+  const searchPlaceholder: Record<NoteView, string> = {
+    active: t('browser.search.active'),
+    archived: t('browser.search.archived'),
+    trash: t('browser.search.trash'),
+  };
 
   // Une catégorie supprimée entre-temps ne filtre plus rien.
   const activeCategoryId = categories.some((c) => c.id === categoryId) ? categoryId : undefined;
@@ -156,7 +158,7 @@ export function NotesBrowser({ hidden, header }: NotesBrowserProps) {
       await action(selectedIds);
       endSelection();
     } catch (cause) {
-      setBulkError(`L'opération n'a pas abouti pour toutes les notes : ${String(cause)}`);
+      setBulkError(t('browser.bulkFailed', { cause: String(cause) }));
     } finally {
       // Une partie des notes a pu changer même en cas d'échec.
       invalidate();
@@ -170,20 +172,18 @@ export function NotesBrowser({ hidden, header }: NotesBrowserProps) {
   const deleteSelected = async () => {
     const count = selectedIds.length;
     const confirmed = await confirmDestructive({
-      title: `Supprimer définitivement ${count} note(s) ?`,
-      message: 'Elles ne pourront pas être récupérées.',
-      confirmLabel: 'Supprimer',
+      title: t('browser.deleteTitle', { count }),
+      message: t('browser.deleteMessage', { count }),
+      confirmLabel: t('common.delete'),
     });
     if (confirmed) await runBulk((ids) => deleteNotes(store!, ids));
   };
 
   const emptyTrash = async () => {
     const confirmed = await confirmDestructive({
-      title: 'Vider la corbeille ?',
-      message: hidden
-        ? 'Les notes de la corbeille du dossier privé seront définitivement supprimées.'
-        : 'Les notes de la corbeille seront définitivement supprimées.',
-      confirmLabel: 'Vider',
+      title: t('browser.emptyTrashTitle'),
+      message: hidden ? t('browser.emptyTrashPrivate') : t('browser.emptyTrashMessage'),
+      confirmLabel: t('browser.emptyTrashConfirm'),
     });
     if (confirmed && store) {
       await store.emptyTrash(hidden);
@@ -217,7 +217,7 @@ export function NotesBrowser({ hidden, header }: NotesBrowserProps) {
           <View style={styles.searchRow}>
             <View style={styles.flex}>
               <SearchField
-                placeholder={SEARCH_PLACEHOLDER[view]}
+                placeholder={searchPlaceholder[view]}
                 value={search}
                 onChangeText={setSearch}
                 clearButtonMode="never"
@@ -225,12 +225,12 @@ export function NotesBrowser({ hidden, header }: NotesBrowserProps) {
             </View>
             <IconButton
               icon={ArrowUpDown}
-              label={`Trier les notes (${sortLabel})`}
+              label={t('browser.sortLabel', { sort: sortLabel })}
               active={sort !== 'updated-desc'}
               onPress={() => setSorting(true)}
             />
           </View>
-          <SegmentedControl options={VIEWS} value={view} onChange={changeView} />
+          <SegmentedControl options={views} value={view} onChange={changeView} />
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
@@ -238,7 +238,7 @@ export function NotesBrowser({ hidden, header }: NotesBrowserProps) {
             style={styles.chipScroll}>
             <View style={styles.chips}>
               <Chip
-                label="Toutes"
+                label={t('browser.allCategories')}
                 selected={activeCategoryId === undefined}
                 onPress={() => setCategoryId(undefined)}
               />
@@ -251,23 +251,28 @@ export function NotesBrowser({ hidden, header }: NotesBrowserProps) {
                 />
               ))}
               <Link href="/categories" asChild>
-                <Chip label="Gérer" accessibilityLabel="Gérer les catégories" icon={Settings2} variant="action" />
+                <Chip
+                  label={t('categories.manage')}
+                  accessibilityLabel={t('categories.manage.label')}
+                  icon={Settings2}
+                  variant="action"
+                />
               </Link>
             </View>
           </ScrollView>
           {view === 'trash' && notes !== null && notes.length > 0 && !selecting && (
-            <Button label="Vider la corbeille" icon={Trash2} variant="danger" onPress={emptyTrash} />
+            <Button label={t('browser.emptyTrash')} icon={Trash2} variant="danger" onPress={emptyTrash} />
           )}
           {selecting && (
             <View style={[styles.selectionBar, { backgroundColor: theme.accentSubtle }]}>
-              <IconButton icon={X} label="Quitter la sélection" onPress={endSelection} />
+              <IconButton icon={X} label={t('browser.endSelection')} onPress={endSelection} />
               <ThemedText type="headline" style={styles.flex} accessibilityLiveRegion="polite">
-                {selectedIds.length} sélectionnée{selectedIds.length > 1 ? 's' : ''}
+                {t('browser.selected', { count: selectedIds.length })}
               </ThemedText>
               <Button
                 size="sm"
                 variant="ghost"
-                label={allSelected ? 'Tout désélectionner' : 'Tout sélectionner'}
+                label={allSelected ? t('browser.deselectAll') : t('browser.selectAll')}
                 onPress={toggleAll}
               />
             </View>
@@ -315,7 +320,7 @@ export function NotesBrowser({ hidden, header }: NotesBrowserProps) {
               <Button
                 size="sm"
                 icon={ArchiveRestore}
-                label="Restaurer"
+                label={t('note.restore')}
                 disabled={busy}
                 onPress={() => void changeAll(restored)}
               />
@@ -323,7 +328,7 @@ export function NotesBrowser({ hidden, header }: NotesBrowserProps) {
                 size="sm"
                 variant="danger"
                 icon={Trash2}
-                label="Supprimer"
+                label={t('common.delete')}
                 disabled={busy}
                 onPress={() => void deleteSelected()}
               />
@@ -333,7 +338,7 @@ export function NotesBrowser({ hidden, header }: NotesBrowserProps) {
               <Button
                 size="sm"
                 icon={view === 'archived' ? ArchiveRestore : Archive}
-                label={view === 'archived' ? 'Désarchiver' : 'Archiver'}
+                label={view === 'archived' ? t('note.unarchive') : t('note.archive')}
                 disabled={busy}
                 onPress={() =>
                   void changeAll((note, now) => withArchived(note, view !== 'archived', now))
@@ -342,7 +347,7 @@ export function NotesBrowser({ hidden, header }: NotesBrowserProps) {
               <Button
                 size="sm"
                 icon={Tag}
-                label="Catégorie"
+                label={t('browser.category')}
                 disabled={busy}
                 onPress={() => setPicking(true)}
               />
@@ -350,7 +355,7 @@ export function NotesBrowser({ hidden, header }: NotesBrowserProps) {
                 size="sm"
                 variant="danger"
                 icon={Trash2}
-                label="Corbeille"
+                label={t('browser.toTrash')}
                 disabled={busy}
                 onPress={() => void changeAll(trashed)}
               />
@@ -371,7 +376,7 @@ export function NotesBrowser({ hidden, header }: NotesBrowserProps) {
 
       <CategoryPicker
         visible={picking}
-        title={`Catégorie de ${selectedIds.length} note${selectedIds.length > 1 ? 's' : ''}`}
+        title={t('browser.categoryOf', { count: selectedIds.length })}
         categories={categories}
         onClose={() => setPicking(false)}
         onPick={(categoryId) => {
@@ -383,7 +388,7 @@ export function NotesBrowser({ hidden, header }: NotesBrowserProps) {
       {view === 'active' && store && !selecting && (
         <View style={[styles.fab, { bottom: insets.bottom + Spacing.three }]}>
           <Fab
-            label="Nouvelle note"
+            label={t('browser.newNote')}
             onPress={() =>
               router.push({
                 pathname: '/note/[id]',

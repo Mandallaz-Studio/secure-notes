@@ -1,6 +1,7 @@
 import * as SQLite from 'expo-sqlite';
 
 import { toHex } from '@/crypto/vectors';
+import { t } from '@/i18n';
 import { blobIdsOf } from '@/notes/blobs';
 import { compareNotes, foldText, previewOf, PREVIEW_LENGTH, searchTextOf } from '@/notes/model';
 import type {
@@ -198,7 +199,7 @@ export class SqliteNoteStore implements NoteStore {
       // serait ignoré sans erreur et la base écrite en clair : on refuse.
       const cipher = await db.getFirstAsync<{ cipher_version: string }>('PRAGMA cipher_version;');
       if (!cipher?.cipher_version) {
-        throw new Error('SQLCipher absent de ce build : base chiffrée impossible, ouverture refusée.');
+        throw new Error(t('store.noSqlcipher'));
       }
       // Clé brute en hexadécimal : SQLCipher ne la re-dérive pas (elle est déjà
       // issue d'une dérivation de clé).

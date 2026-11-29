@@ -11,6 +11,7 @@ import { SecretTextField } from '@/components/text-field';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Radius, Spacing } from '@/constants/theme';
+import { useT } from '@/i18n/language-preference';
 import { cryptoReady } from '@/crypto/aead';
 import { entropyToWords, generateEntropy, normalizeWord, WORD_COUNT } from '@/crypto/mnemonic';
 import { copySecret, SECRET_CLIPBOARD_SECONDS } from '@/security/secret-clipboard';
@@ -51,6 +52,7 @@ type NewPhraseFlowProps = {
  * ressaisie de quelques-uns. Sert à créer un coffre et à le recréer.
  */
 export function NewPhraseFlow({ intro, confirmLabel, failure, onConfirmed }: NewPhraseFlowProps) {
+  const t = useT();
   const [draft, setDraft] = useState<Draft | null>(null);
   const [step, setStep] = useState<'intro' | 'reveal' | 'verify'>('intro');
   const [answers, setAnswers] = useState<string[]>(Array(VERIFIED_WORDS).fill(''));
@@ -72,7 +74,7 @@ export function NewPhraseFlow({ intro, confirmLabel, failure, onConfirmed }: New
       (position, index) => normalizeWord(answers[index]) === draft.words[position],
     );
     if (!correct) {
-      setError('Au moins un mot ne correspond pas. Vérifiez votre copie de la phrase.');
+      setError(t('phrase.mismatch'));
       return;
     }
     setBusy(true);
@@ -81,13 +83,18 @@ export function NewPhraseFlow({ intro, confirmLabel, failure, onConfirmed }: New
       draft.entropy.fill(0);
     } catch (cause) {
       setBusy(false);
-      setError(`${failure} : ${cause instanceof Error ? cause.message : String(cause)}`);
+      setError(
+        t('common.withCause', {
+          message: failure,
+          cause: cause instanceof Error ? cause.message : String(cause),
+        }),
+      );
     }
   };
 
   if (step === 'intro' || !draft) {
     return (
-      <Screen footer={<Button label="Afficher les 24 mots" variant="primary" onPress={reveal} />}>
+      <Screen footer={<Button label={t('phrase.reveal')} variant="primary" onPress={reveal} />}>
         {intro}
       </Screen>
     );
@@ -96,14 +103,14 @@ export function NewPhraseFlow({ intro, confirmLabel, failure, onConfirmed }: New
   if (step === 'reveal') {
     return (
       <Screen
-        footer={<Button label="J’ai noté les 24 mots" variant="primary" onPress={() => setStep('verify')} />}>
+        footer={<Button label={t('phrase.noted')} variant="primary" onPress={() => setStep('verify')} />}>
         <ScreenCaptureGuard />
         <ThemedText type="title" accessibilityRole="header">
-          Votre phrase de récupération
+          {t('create.title')}
         </ThemedText>
-        <Notice tone="warning" title="Notez ces 24 mots maintenant">
-          Dans l&apos;ordre, sur papier. Ils ne seront plus jamais affichés.
-          {Platform.OS !== 'web' && ' Les captures d’écran sont bloquées.'}
+        <Notice tone="warning" title={t('phrase.writeNow')}>
+          {t('phrase.writeNow.message')}
+          {Platform.OS !== 'web' && ' ' + t('phrase.screenshotsBlocked')}
         </Notice>
         <View style={styles.phrase}>
           <View style={styles.grid}>
@@ -128,14 +135,14 @@ export function NewPhraseFlow({ intro, confirmLabel, failure, onConfirmed }: New
               size="sm"
               variant="ghost"
               icon={masked ? Eye : EyeOff}
-              label={masked ? 'Afficher' : 'Masquer'}
+              label={masked ? t('phrase.show') : t('phrase.hide')}
               onPress={() => setMasked((value) => !value)}
             />
             <Button
               size="sm"
               variant="ghost"
               icon={Copy}
-              label={`Copier (${SECRET_CLIPBOARD_SECONDS} s)`}
+              label={t('phrase.copy', { seconds: SECRET_CLIPBOARD_SECONDS })}
               onPress={async () => {
                 await copySecret(draft.words.join(' '));
                 setCopied(true);
@@ -144,8 +151,8 @@ export function NewPhraseFlow({ intro, confirmLabel, failure, onConfirmed }: New
           </View>
           <ThemedText type="caption" themeColor={copied ? 'success' : 'inkSubtle'}>
             {copied
-              ? `Copié. Le presse-papiers sera vidé dans ${SECRET_CLIPBOARD_SECONDS} secondes.`
-              : `La copie est effacée du presse-papiers après ${SECRET_CLIPBOARD_SECONDS} secondes. Le papier reste plus sûr.`}
+              ? t('phrase.copied', { seconds: SECRET_CLIPBOARD_SECONDS })
+              : t('phrase.copyHint', { seconds: SECRET_CLIPBOARD_SECONDS })}
           </ThemedText>
         </View>
       </Screen>
@@ -157,13 +164,13 @@ export function NewPhraseFlow({ intro, confirmLabel, failure, onConfirmed }: New
       footer={
         <View style={styles.block}>
           <Button
-            label={busy ? 'Un instant…' : confirmLabel}
+            label={busy ? t('phrase.busy') : confirmLabel}
             variant="primary"
             disabled={busy || answers.some((answer) => answer.trim() === '')}
             onPress={confirm}
           />
           <Button
-            label="Revoir les 24 mots"
+            label={t('phrase.review')}
             variant="ghost"
             disabled={busy}
             onPress={() => {
@@ -176,16 +183,16 @@ export function NewPhraseFlow({ intro, confirmLabel, failure, onConfirmed }: New
       <ScreenCaptureGuard />
       <View style={styles.block}>
         <ThemedText type="title" accessibilityRole="header">
-          Vérification
+          {t('phrase.verify')}
         </ThemedText>
-        <ThemedText themeColor="inkMuted">Saisissez les mots demandés à partir de votre copie.</ThemedText>
+        <ThemedText themeColor="inkMuted">{t('phrase.verify.message')}</ThemedText>
       </View>
       <View style={styles.fields}>
         {draft.challenge.map((position, index) => (
           <SecretTextField
             key={position}
-            label={`Mot n° ${position + 1}`}
-            accessibilityLabel={`Mot numéro ${position + 1}`}
+            label={t('phrase.word', { position: position + 1 })}
+            accessibilityLabel={t('phrase.word.label', { position: position + 1 })}
             value={answers[index]}
             invalid={error !== null}
             onChangeText={(text) => {

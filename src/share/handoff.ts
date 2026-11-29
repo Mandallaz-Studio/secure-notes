@@ -11,6 +11,7 @@ import {
 } from '@/crypto/aead';
 import { BOX_PUBLIC_KEY_BYTES, newBoxKeyPair, openSealed, sealTo, type BoxKeyPair } from '@/crypto/box';
 import { padJson } from '@/crypto/padding';
+import { t } from '@/i18n';
 import { isShareId, parseShareFragment } from '@/share/link';
 
 /**
@@ -87,7 +88,7 @@ const contextOf = (channel: string, publicKey: Uint8Array) =>
 /** @param instanceUrl Instance où l'afficheur relèvera, si ce n'est pas celle par défaut. */
 export function createReceiver(instanceUrl: string | null, now: number): HandoffReceiver {
   if (instanceUrl !== null && !HTTPS_URL.test(instanceUrl)) {
-    throw new HandoffError('Adresse d’instance invalide (attendu : https://…).');
+    throw new HandoffError(t('sync.invalidUrl'));
   }
   const secret = generateKey();
   const pair = newBoxKeyPair();
@@ -147,12 +148,12 @@ export function sealHandoff(
   offer: HandoffOffer,
   message: HandoffMessage,
 ): { channel: string; payload: string } {
-  if (!isValidMessage(message)) throw new HandoffError('Lien de partage invalide.');
+  if (!isValidMessage(message)) throw new HandoffError(t('handoff.invalidLink'));
   const channel = channelOf(offer.secret);
   const key = keyOf(offer.secret);
   try {
     const plain = utf8Encode(JSON.stringify({ v: 1, id: message.id, fragment: message.fragment }));
-    if (plain.length > MESSAGE_MAX_BYTES) throw new HandoffError('Lien de partage trop long.');
+    if (plain.length > MESSAGE_MAX_BYTES) throw new HandoffError(t('handoff.linkTooLong'));
     const inner = encrypt(
       padJson(plain, MESSAGE_MIN_BYTES, MESSAGE_MAX_BYTES),
       key,
@@ -189,7 +190,7 @@ export function openHandoff(receiver: HandoffReceiver, payload: string): Handoff
     if (!isValidMessage(result)) throw new Error('lien');
     return result;
   } catch {
-    throw new HandoffError('Le lien reçu est illisible ou a été altéré.');
+    throw new HandoffError(t('handoff.tampered'));
   } finally {
     key.fill(0);
   }
@@ -225,24 +226,24 @@ export async function takeHandoff(
     status = response.status;
     if (Number(response.headers?.get('content-length') ?? 0) > MAX_REPLY_CHARS) {
       controller.abort();
-      throw new HandoffError('Réponse du serveur trop volumineuse.');
+      throw new HandoffError(t('sync.tooLarge'));
     }
     text = await response.text();
   } catch (cause) {
     if (cause instanceof HandoffError) throw cause;
-    throw new HandoffError('Serveur injoignable : vérifiez votre connexion.');
+    throw new HandoffError(t('sync.unreachable'));
   } finally {
     clearTimeout(timer);
   }
-  if (text.length > MAX_REPLY_CHARS) throw new HandoffError('Réponse du serveur trop volumineuse.');
+  if (text.length > MAX_REPLY_CHARS) throw new HandoffError(t('sync.tooLarge'));
   if (status === 404) {
-    throw new HandoffError('Ce serveur ne propose pas l’envoi par QR code (instance pas à jour).');
+    throw new HandoffError(t('handoff.unsupported'));
   }
-  if (status !== 200) throw new HandoffError(`Le serveur a refusé la requête (${status}).`);
+  if (status !== 200) throw new HandoffError(t('sync.refused', { detail: status }));
   try {
     const body: unknown = text === '' ? null : JSON.parse(text);
     return typeof body === 'string' && body !== '' ? body : null;
   } catch {
-    throw new HandoffError('Réponse du serveur inattendue.');
+    throw new HandoffError(t('sync.unexpected'));
   }
 }

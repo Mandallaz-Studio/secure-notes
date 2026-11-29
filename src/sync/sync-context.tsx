@@ -24,6 +24,7 @@ import { discardNoteStore } from '@/notes/store-manager';
 import { deleteRetiring, loadRetiring } from '@/vault/key-store';
 import { parseRetiring, retireVault, type RetireReport } from '@/vault/retire';
 import { useVault } from '@/vault/vault-context';
+import { t } from '@/i18n';
 
 export type SyncStatus = {
   /** `off` : désactivée, ou coffre verrouillé. */
@@ -95,7 +96,7 @@ type RunOutcome = {
 };
 
 const describe = (cause: unknown) =>
-  cause instanceof SyncError ? cause.message : `Synchronisation interrompue : ${String(cause)}`;
+  cause instanceof SyncError ? cause.message : t('sync.interrupted', { cause: String(cause) });
 
 /** Enchaîne les synchronisations : jamais deux à la fois, les demandes se cumulent. */
 class SyncRunner {
@@ -264,7 +265,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       // Avant de fermer l'ancien compte, le nouveau doit avoir tout reçu.
       if (remote) {
         if (status.state !== 'idle') {
-          setRetirement({ state: 'waiting', detail: 'Envoi des notes au nouveau compte…' });
+          setRetirement({ state: 'waiting', detail: t('retirement.sending') });
           return;
         }
         const pending = (await store.listPending()).length;
@@ -277,8 +278,11 @@ export function SyncProvider({ children }: { children: ReactNode }) {
             state: 'waiting',
             detail:
               status.overQuota > 0
-                ? `${status.overQuota} image(s) ou fichier(s) dépassent le quota du nouveau compte : faites-le augmenter sur l'instance.`
-                : `Envoi au nouveau compte en cours (${pending} note(s), ${blobs} fichier(s) restants).`,
+                ? t('retirement.overQuota', { count: status.overQuota })
+                : t('retirement.progress', {
+                    notes: t('count.notes', { count: pending }),
+                    files: t('count.files', { count: blobs }),
+                  }),
           });
           return;
         }
@@ -324,12 +328,12 @@ export function SyncProvider({ children }: { children: ReactNode }) {
   }, [keys, store, remote, url, status.lastSyncAt, status.state, retryToken]);
 
   const enable = async (inputUrl: string, inputKey: string) => {
-    if (!keys) throw new SyncError('Le coffre doit être déverrouillé.');
+    if (!keys) throw new SyncError(t('sync.locked'));
     const instance = {
       url: normalizeInstanceUrl(inputUrl, __DEV__),
       anonKey: inputKey.trim(),
     };
-    if (instance.anonKey === '') throw new SyncError("La clé de l'instance est requise.");
+    if (instance.anonKey === '') throw new SyncError(t('sync.keyRequired'));
     // Rien n'est enregistré tant que l'instance n'a pas accepté la connexion.
     await new SupabaseRemote(instance, credentialsFor(keys, instance.url)).signIn();
     const next = { ...instance, enabled: true };

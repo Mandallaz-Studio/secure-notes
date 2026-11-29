@@ -16,6 +16,7 @@ import { useEffect } from 'react';
 import { Platform } from 'react-native';
 
 import { Colors, FontFiles, Type } from '@/constants/theme';
+import { LanguagePreferenceProvider, useT } from '@/i18n/language-preference';
 import { NotesProvider } from '@/notes/notes-context';
 import { applySavedAppPrivacy } from '@/security/app-privacy';
 import { SyncProvider } from '@/sync/sync-context';
@@ -34,20 +35,23 @@ export default function RootLayout() {
   useEffect(applySavedAppPrivacy, []);
 
   return (
-    <ThemePreferenceProvider>
-      <VaultProvider>
-        <NotesProvider>
-          <SyncProvider>
-            <Navigation />
-          </SyncProvider>
-        </NotesProvider>
-      </VaultProvider>
-    </ThemePreferenceProvider>
+    <LanguagePreferenceProvider>
+      <ThemePreferenceProvider>
+        <VaultProvider>
+          <NotesProvider>
+            <SyncProvider>
+              <Navigation />
+            </SyncProvider>
+          </NotesProvider>
+        </VaultProvider>
+      </ThemePreferenceProvider>
+    </LanguagePreferenceProvider>
   );
 }
 
 function Navigation() {
   const { scheme } = useThemePreference();
+  const t = useT();
   const { status } = useVault();
   // En cas d'échec de chargement, l'app s'affiche avec les polices du système.
   const [fontsLoaded, fontError] = useFonts({
@@ -91,31 +95,31 @@ function Navigation() {
           }}>
           {/* Les écrans de l'app n'existent que coffre déverrouillé. */}
           <Stack.Protected guard={!READER_ONLY && status === 'unlocked'}>
-            <Stack.Screen name="index" options={{ title: 'Notes', headerShown: false }} />
+            <Stack.Screen name="index" options={{ title: t('nav.notes'), headerShown: false }} />
             <Stack.Screen name="note/[id]" options={{ title: '' }} />
-            <Stack.Screen name="categories" options={{ title: 'Catégories' }} />
-            <Stack.Screen name="settings" options={{ title: 'Réglages' }} />
-            <Stack.Screen name="private" options={{ title: 'Dossier privé' }} />
-            <Stack.Screen name="recreate" options={{ title: 'Recréer le coffre' }} />
-            <Stack.Screen name="share/[noteId]" options={{ title: 'Partage par lien' }} />
-            <Stack.Screen name="scan" options={{ title: 'Envoyer par QR code' }} />
-            <Stack.Screen name="receive" options={{ title: 'Recevoir une note' }} />
-            <Stack.Screen name="dev/crypto" options={{ title: 'Essai chiffrement' }} />
-            <Stack.Screen name="dev/editor" options={{ title: 'Essai éditeur' }} />
+            <Stack.Screen name="categories" options={{ title: t('nav.categories') }} />
+            <Stack.Screen name="settings" options={{ title: t('nav.settings') }} />
+            <Stack.Screen name="private" options={{ title: t('nav.private') }} />
+            <Stack.Screen name="recreate" options={{ title: t('nav.recreate') }} />
+            <Stack.Screen name="share/[noteId]" options={{ title: t('nav.share') }} />
+            <Stack.Screen name="scan" options={{ title: t('nav.scan') }} />
+            <Stack.Screen name="receive" options={{ title: t('nav.receive') }} />
+            <Stack.Screen name="dev/crypto" options={{ title: t('nav.devCrypto') }} />
+            <Stack.Screen name="dev/editor" options={{ title: t('nav.devEditor') }} />
           </Stack.Protected>
           <Stack.Protected guard={!READER_ONLY && status === 'empty'}>
             <Stack.Screen
               name="onboarding/index"
-              options={{ title: 'Accueil', headerShown: false }}
+              options={{ title: t('nav.welcome'), headerShown: false }}
             />
-            <Stack.Screen name="onboarding/create" options={{ title: 'Nouveau coffre' }} />
-            <Stack.Screen name="onboarding/restore" options={{ title: 'Restauration' }} />
+            <Stack.Screen name="onboarding/create" options={{ title: t('nav.create') }} />
+            <Stack.Screen name="onboarding/restore" options={{ title: t('nav.restore') }} />
           </Stack.Protected>
           <Stack.Protected guard={!READER_ONLY && status === 'locked'}>
             <Stack.Screen name="lock" options={{ headerShown: false }} />
           </Stack.Protected>
           {/* Lecture d'une note partagée : ouverte à tous, quel que soit l'état du coffre. */}
-          <Stack.Screen name="s/[id]" options={{ title: 'Note partagée' }} />
+          <Stack.Screen name="s/[id]" options={{ title: t('nav.shared') }} />
         </Stack>
       )}
     </ThemeProvider>

@@ -48,24 +48,26 @@ import { newImageCache, toEditorImages, toStoredImages, type ImageCache } from '
 import { pickImage } from '@/notes/image-files';
 import { contentOfDoc, docOfContent, toDisplayDoc, toStoredDoc, type RichNode } from '@/notes/rich-text';
 import type { BodyContent } from '@/notes/types';
+import type { MessageKey } from '@/i18n';
+import { useT } from '@/i18n/language-preference';
 import { useThemePreference } from '@/theme/theme-preference';
 
 /** Délai entre la dernière frappe et la lecture du contenu dans l'éditeur. */
 const READ_DELAY_MS = 250;
 
-const TEXT_COLOR_NAMES: Record<NoteTextColor, string> = {
-  red: 'rouge',
-  orange: 'orange',
-  green: 'vert',
-  blue: 'bleu',
-  purple: 'violet',
+const TEXT_COLOR_NAMES: Record<NoteTextColor, MessageKey> = {
+  red: 'color.red',
+  orange: 'color.orange',
+  green: 'color.green',
+  blue: 'color.blue',
+  purple: 'color.purple',
 };
 
-const HIGHLIGHT_NAMES: Record<NoteHighlightColor, string> = {
-  yellow: 'jaune',
-  green: 'vert',
-  blue: 'bleu',
-  pink: 'rose',
+const HIGHLIGHT_NAMES: Record<NoteHighlightColor, MessageKey> = {
+  yellow: 'color.yellow',
+  green: 'color.green',
+  blue: 'color.blue',
+  pink: 'color.pink',
 };
 
 const sameColor = (a: string | undefined, b: string) => a?.toLowerCase() === b.toLowerCase();
@@ -112,6 +114,7 @@ type EditorProps = NoteBodyProps & {
 };
 
 function Editor({ prepared, images, store, editable, onChange, ref }: EditorProps) {
+  const t = useT();
   const { scheme } = useThemePreference();
   const colors = Colors[scheme];
   const palette = NotePalette[scheme];
@@ -140,7 +143,7 @@ function Editor({ prepared, images, store, editable, onChange, ref }: EditorProp
   const editor = useEditorBridge({
     bridgeExtensions: [
       ...TenTapStartKit,
-      PlaceholderBridge.configureExtension({ placeholder: 'Écrivez ici…' }),
+      PlaceholderBridge.configureExtension({ placeholder: t('editor.placeholder') }),
     ],
     initialContent: initialDoc,
     editable,
@@ -218,7 +221,7 @@ function Editor({ prepared, images, store, editable, onChange, ref }: EditorProp
       const image = await pickImage();
       if (image) editor.setImage(image);
     } catch (cause) {
-      setImageError(`L'image n'a pas pu être ajoutée : ${String(cause)}`);
+      setImageError(t('editor.imageFailed', { cause: String(cause) }));
     } finally {
       setPickingImage(false);
     }
@@ -249,14 +252,14 @@ function Editor({ prepared, images, store, editable, onChange, ref }: EditorProp
               keyboardShouldPersistTaps="always"
               contentContainerStyle={styles.panel}>
               <Swatch
-                name="Couleur du texte par défaut"
+                name={t('editor.defaultColor')}
                 active={state.activeColor === undefined}
                 onPress={editor.unsetColor}
               />
               {(Object.keys(palette.text) as NoteTextColor[]).map((token) => (
                 <Swatch
                   key={token}
-                  name={`Texte ${TEXT_COLOR_NAMES[token]}`}
+                  name={t('editor.textColorName', { color: t(TEXT_COLOR_NAMES[token]) })}
                   color={palette.text[token]}
                   active={sameColor(state.activeColor, palette.text[token])}
                   onPress={() => editor.setColor(palette.text[token])}
@@ -271,14 +274,14 @@ function Editor({ prepared, images, store, editable, onChange, ref }: EditorProp
               keyboardShouldPersistTaps="always"
               contentContainerStyle={styles.panel}>
               <Swatch
-                name="Sans surlignage"
+                name={t('editor.noHighlight')}
                 active={state.activeHighlight === undefined}
                 onPress={editor.unsetHighlight}
               />
               {(Object.keys(palette.highlight) as NoteHighlightColor[]).map((token) => (
                 <Swatch
                   key={token}
-                  name={`Surlignage ${HIGHLIGHT_NAMES[token]}`}
+                  name={t('editor.highlightName', { color: t(HIGHLIGHT_NAMES[token]) })}
                   background={palette.highlight[token]}
                   active={sameColor(state.activeHighlight, palette.highlight[token])}
                   onPress={() => editor.setHighlight(palette.highlight[token])}
@@ -291,30 +294,30 @@ function Editor({ prepared, images, store, editable, onChange, ref }: EditorProp
             showsHorizontalScrollIndicator={false}
             keyboardShouldPersistTaps="always"
             contentContainerStyle={styles.toolbarContent}>
-            <Tool icon={Undo2} name="Annuler" disabled={!state.canUndo} onPress={editor.undo} />
-            <Tool icon={Redo2} name="Rétablir" disabled={!state.canRedo} onPress={editor.redo} />
+            <Tool icon={Undo2} name={t('editor.undo')} disabled={!state.canUndo} onPress={editor.undo} />
+            <Tool icon={Redo2} name={t('editor.redo')} disabled={!state.canRedo} onPress={editor.redo} />
             <Separator />
-            <Tool icon={Bold} name="Gras" active={state.isBoldActive} onPress={editor.toggleBold} />
-            <Tool icon={Italic} name="Italique" active={state.isItalicActive} onPress={editor.toggleItalic} />
+            <Tool icon={Bold} name={t('editor.bold')} active={state.isBoldActive} onPress={editor.toggleBold} />
+            <Tool icon={Italic} name={t('editor.italic')} active={state.isItalicActive} onPress={editor.toggleItalic} />
             <Tool
               icon={Underline}
-              name="Souligné"
+              name={t('editor.underline')}
               active={state.isUnderlineActive}
               onPress={editor.toggleUnderline}
             />
             <Tool
               icon={Strikethrough}
-              name="Barré"
+              name={t('editor.strike')}
               active={state.isStrikeActive}
               onPress={editor.toggleStrike}
             />
-            <Tool icon={Code} name="Code" active={state.isCodeActive} onPress={editor.toggleCode} />
+            <Tool icon={Code} name={t('editor.code')} active={state.isCodeActive} onPress={editor.toggleCode} />
             <Separator />
             {([1, 2, 3] as const).map((level) => (
               <Tool
                 key={level}
                 icon={HEADING_ICONS[level]}
-                name={`Titre de niveau ${level}`}
+                name={t('editor.heading', { level })}
                 active={state.headingLevel === level}
                 onPress={() => editor.toggleHeading(level)}
               />
@@ -322,42 +325,42 @@ function Editor({ prepared, images, store, editable, onChange, ref }: EditorProp
             <Separator />
             <Tool
               icon={List}
-              name="Liste à puces"
+              name={t('editor.bulletList')}
               active={state.isBulletListActive}
               onPress={editor.toggleBulletList}
             />
             <Tool
               icon={ListOrdered}
-              name="Liste numérotée"
+              name={t('editor.orderedList')}
               active={state.isOrderedListActive}
               onPress={editor.toggleOrderedList}
             />
             <Tool
               icon={ListChecks}
-              name="Liste de tâches"
+              name={t('editor.taskList')}
               active={state.isTaskListActive}
               onPress={editor.toggleTaskList}
             />
             <Tool
               icon={TextQuote}
-              name="Citation"
+              name={t('editor.quote')}
               active={state.isBlockquoteActive}
               onPress={editor.toggleBlockquote}
             />
             <Separator />
             <Tool
               icon={Baseline}
-              name="Couleur du texte"
+              name={t('editor.textColor')}
               active={panel === 'color' || state.activeColor !== undefined}
               onPress={() => togglePanel('color')}
             />
             <Tool
               icon={Highlighter}
-              name="Surlignage"
+              name={t('editor.highlight')}
               active={panel === 'highlight' || state.activeHighlight !== undefined}
               onPress={() => togglePanel('highlight')}
             />
-            <Tool icon={ImageIcon} name="Ajouter une image" disabled={pickingImage} onPress={insertImage} />
+            <Tool icon={ImageIcon} name={t('editor.image')} disabled={pickingImage} onPress={insertImage} />
           </ScrollView>
         </View>
       )}

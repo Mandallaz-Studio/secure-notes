@@ -1,5 +1,6 @@
 import { decrypt, encrypt, fromBase64, toBase64, utf8Decode, utf8Encode } from '@/crypto/aead';
 import { padJson } from '@/crypto/padding';
+import { t } from '@/i18n';
 import { newImageCache, toEditorImages } from '@/notes/blobs';
 import { docOfContent, type RichNode } from '@/notes/rich-text';
 import type { Note, NoteStore } from '@/notes/types';
@@ -97,9 +98,7 @@ export async function buildSharedNote(
   const cache = newImageCache();
   const doc = await toEditorImages(docOfContent(note), store, cache);
   if (cache.placeholders.size > 0) {
-    throw new ShareError(
-      "Une image de cette note n'est pas encore sur cet appareil : réessayez après la prochaine synchronisation.",
-    );
+    throw new ShareError(t('share.imageMissing'));
   }
   return { v: 1, title: note.title, doc, sharedAt: now };
 }
@@ -108,9 +107,7 @@ export async function buildSharedNote(
 export function sealShare(id: string, note: SharedNote, shareKey: Uint8Array): string {
   const plain = utf8Encode(JSON.stringify(note));
   if (plain.length > MAX_SHARE_BYTES) {
-    throw new ShareError(
-      'Cette note est trop volumineuse pour être partagée par lien (4 Mo au plus, images comprises).',
-    );
+    throw new ShareError(t('share.tooLarge'));
   }
   return toBase64(
     encrypt(padJson(plain, SHARE_MIN_BYTES, SHARE_MAX_PADDED_BYTES), shareKey, noteContext(id)),

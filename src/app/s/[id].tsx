@@ -9,6 +9,8 @@ import { RichView } from '@/components/rich-view';
 import { Screen } from '@/components/screen';
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
+import { locale, t as translate } from '@/i18n';
+import { useT } from '@/i18n/language-preference';
 import { useTheme } from '@/hooks/use-theme';
 import { cryptoReady } from '@/crypto/aead';
 import {
@@ -47,7 +49,7 @@ type Target = {
   external: boolean;
 };
 
-const INVALID = 'Ce lien est incomplet ou invalide. Vérifiez qu’il a été copié en entier.';
+const invalid = () => translate('reader.invalid');
 
 /**
  * Faut-il demander avant de contacter le serveur du lien ?
@@ -91,21 +93,21 @@ async function load(target: Target): Promise<State> {
     target.key.fill(0);
     return {
       phase: 'error',
-      message: cause instanceof SyncError ? cause.message : 'La note n’a pas pu être chargée.',
+      message: cause instanceof SyncError ? cause.message : translate('reader.loadFailed'),
     };
   }
   if (ciphertext === null) {
     target.key.fill(0);
     return {
       phase: 'error',
-      message: 'Ce lien n’existe plus : son auteur l’a révoqué, ou il n’a jamais existé.',
+      message: translate('reader.gone'),
     };
   }
   try {
     const note = openShare(target.id, ciphertext, target.key);
     return { phase: 'ready', note, externalHost: target.external ? target.host : null };
   } catch {
-    return { phase: 'error', message: INVALID };
+    return { phase: 'error', message: invalid() };
   } finally {
     target.key.fill(0);
   }
@@ -117,6 +119,7 @@ export default function SharedNoteScreen() {
   const fragment =
     params['#'] ?? (Platform.OS === 'web' && typeof window !== 'undefined' ? window.location.hash : '');
   const theme = useTheme();
+  const t = useT();
   const [state, setState] = useState<State>({ phase: 'loading' });
   const pending = useRef<Target | null>(null);
   const alive = useRef(true);
@@ -131,7 +134,7 @@ export default function SharedNoteScreen() {
         return;
       }
       if (!target) {
-        setState({ phase: 'error', message: INVALID });
+        setState({ phase: 'error', message: invalid() });
       } else if (needsConfirmation(target)) {
         pending.current = target;
         setState({ phase: 'confirm', host: target.host, external: target.external });
@@ -168,44 +171,43 @@ export default function SharedNoteScreen() {
         state.phase === 'confirm' ? (
           <View style={styles.actions}>
             <Button
-              label={state.external ? 'Ouvrir quand même' : 'Ouvrir'}
+              label={state.external ? t('reader.openAnyway') : t('reader.open')}
               variant="primary"
               onPress={accept}
             />
-            <Button label="Annuler" onPress={decline} />
+            <Button label={t('common.cancel')} onPress={decline} />
           </View>
         ) : undefined
       }>
-      <Stack.Screen options={{ title: 'Note partagée' }} />
+      <Stack.Screen options={{ title: t('nav.shared') }} />
       {state.phase === 'loading' && (
-        <ThemedText themeColor="inkMuted">Déchiffrement…</ThemedText>
+        <ThemedText themeColor="inkMuted">{t('reader.decrypting')}</ThemedText>
       )}
       {state.phase === 'confirm' &&
         (state.external ? (
-          <Notice tone="warning" title="Serveur inconnu">
-            {`Cette note est hébergée sur ${state.host}, qui n’est pas le serveur de Secure Notes. Rien ne garantit qui l’a écrite : méfiez-vous de toute demande d’argent, de mot de passe ou de coordonnées. L’ouvrir révèle aussi votre adresse IP à ce serveur.`}
+          <Notice tone="warning" title={t('reader.unknownServer')}>
+            {t('reader.unknownServer.message', { host: state.host })}
           </Notice>
         ) : (
-          <Notice tone="info" title="Contacter le serveur ?">
-            {`Pour afficher cette note, l’app doit la télécharger depuis ${state.host}. Ce serveur verra votre adresse IP, mais jamais le contenu de la note.`}
+          <Notice tone="info" title={t('receive.consent')}>
+            {t('reader.consent.message', { host: state.host })}
           </Notice>
         ))}
       {state.phase === 'declined' && (
-        <Notice tone="info" title="Lien non ouvert">
-          Aucun serveur n’a été contacté.
+        <Notice tone="info" title={t('reader.declined')}>
+          {t('reader.declined.message')}
         </Notice>
       )}
       {state.phase === 'error' && (
-        <Notice tone="danger" title="Note indisponible">
+        <Notice tone="danger" title={t('reader.unavailable')}>
           {state.message}
         </Notice>
       )}
       {state.phase === 'ready' && (
         <>
           {state.externalHost !== null && (
-            <Notice tone="warning" title={`Hébergée sur ${state.externalHost}`}>
-              Ce serveur n’est pas celui de Secure Notes, et rien ne garantit qui a écrit cette
-              note. Méfiez-vous de toute demande d’argent, de mot de passe ou de coordonnées.
+            <Notice tone="warning" title={t('reader.hostedOn', { host: state.externalHost })}>
+              {t('reader.hostedOn.message')}
             </Notice>
           )}
           {state.note.title !== '' && (
@@ -218,8 +220,13 @@ export default function SharedNoteScreen() {
             {state.externalHost === null && <Logo size={24} />}
             <ThemedText type="caption" themeColor="inkSubtle" style={styles.flex}>
               {state.externalHost === null
-                ? `Copie partagée le ${new Date(state.note.sharedAt).toLocaleDateString('fr-FR')} avec Secure Notes. Elle a été déchiffrée sur cet appareil : le serveur ne peut pas la lire.`
-                : `Copie datée du ${new Date(state.note.sharedAt).toLocaleDateString('fr-FR')}, servie par ${state.externalHost}.`}
+                ? t('reader.footer', {
+                    date: new Date(state.note.sharedAt).toLocaleDateString(locale()),
+                  })
+                : t('reader.footer.external', {
+                    date: new Date(state.note.sharedAt).toLocaleDateString(locale()),
+                    host: state.externalHost,
+                  })}
             </ThemedText>
           </View>
         </>

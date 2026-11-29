@@ -1,5 +1,6 @@
 import { strToU8, zipSync, type Zippable } from 'fflate';
 
+import { t, type MessageKey } from '@/i18n';
 import { BLOB_SCHEME, imageMimeOf } from '@/notes/blobs';
 import { markdownFileName, noteToMarkdown, safeFileName } from '@/notes/markdown';
 import { docOfContent, type RichNode } from '@/notes/rich-text';
@@ -36,13 +37,12 @@ export type FullExport = {
   missing: number;
 };
 
-const FOLDERS: Record<NoteView, string> = {
-  active: 'notes',
-  archived: 'archives',
-  trash: 'corbeille',
+/** Noms traduits au moment de l'export, dans la langue de l'interface. */
+const FOLDERS: Record<NoteView, MessageKey> = {
+  active: 'export.folder.active',
+  archived: 'export.folder.archived',
+  trash: 'export.folder.trash',
 };
-
-const NO_CATEGORY = 'Sans catégorie';
 
 const EXTENSIONS: Record<string, string> = {
   'image/png': 'png',
@@ -52,19 +52,6 @@ const EXTENSIONS: Record<string, string> = {
   'image/jpeg': 'jpg',
 };
 
-const README = `Export Secure Notes
-===================
-
-Ce dossier contient vos notes EN CLAIR : quiconque y accède peut les lire.
-Gardez-le en lieu sûr, et supprimez-le quand vous n'en avez plus besoin.
-
-- notes/, archives/, corbeille/ : une note par fichier Markdown, rangée par
-  catégorie. Les couleurs du texte et du surlignage n'existent pas en Markdown.
-- dossier privé/ : notes du dossier privé, rangées de la même façon.
-- fichiers/ : images des notes et fichiers joints.
-- secure-notes.json : toutes les données, sans perte (mise en forme complète,
-  dates, catégories), lisibles par un programme.
-`;
 
 /** Chemin libre, numéroté au besoin : « titre.md », « titre (2).md »… */
 function uniquePath(taken: Set<string>, folder: string, name: string): string {
@@ -102,9 +89,6 @@ function collectImageIds(node: RichNode, into: Set<string>): void {
   node.content?.forEach((child) => collectImageIds(child, into));
 }
 
-/** Dossier des notes du dossier privé, à la racine de l'archive. */
-const PRIVATE_FOLDER = 'dossier privé';
-
 /**
  * Chemin de la racine vu d'une note Markdown : `notes/<catégorie>/`, ou
  * `dossier privé/notes/<catégorie>/`.
@@ -137,7 +121,7 @@ export async function buildFullExport(store: ExportStore, now: number): Promise<
       written.set(id, '');
       return null;
     }
-    const path = `fichiers/${safeFileName(id)}.${EXTENSIONS[imageMimeOf(bytes)] ?? 'bin'}`;
+    const path = `${t('export.folder.files')}/${safeFileName(id)}.${EXTENSIONS[imageMimeOf(bytes)] ?? 'bin'}`;
     put(path, bytes);
     files += 1;
     written.set(id, path);
@@ -152,7 +136,7 @@ export async function buildFullExport(store: ExportStore, now: number): Promise<
       written.set(id, '');
       return null;
     }
-    const path = uniquePath(taken, `fichiers/${safeFileName(id)}`, safeFileName(name));
+    const path = uniquePath(taken, `${t('export.folder.files')}/${safeFileName(id)}`, safeFileName(name));
     put(path, bytes);
     files += 1;
     written.set(id, path);
@@ -185,13 +169,13 @@ export async function buildFullExport(store: ExportStore, now: number): Promise<
           const path = paths[attachment.id];
           return path
             ? `- [${attachment.name}](${encodeURI(`${root}${path}`)})`
-            : `- ${attachment.name} (absent de cet appareil)`;
+            : `- ${t('export.notOnDevice', { name: attachment.name })}`;
         });
-        markdown = `${markdown}\n## Fichiers joints\n\n${lines.join('\n')}\n`;
+        markdown = `${markdown}\n## ${t('export.attachments')}\n\n${lines.join('\n')}\n`;
       }
 
       const category = note.categoryId ? categoryName.get(note.categoryId) : undefined;
-      const folder = `${note.hidden ? `${PRIVATE_FOLDER}/` : ''}${FOLDERS[view]}/${safeFileName(category ?? NO_CATEGORY)}`;
+      const folder = `${note.hidden ? `${t('export.folder.private')}/` : ''}${t(FOLDERS[view])}/${safeFileName(category ?? t('note.noCategory'))}`;
       const file = uniquePath(taken, folder, markdownFileName(note.title));
       put(file, strToU8(markdown));
       notes.push({ ...note, file, files: paths });
@@ -206,7 +190,7 @@ export async function buildFullExport(store: ExportStore, now: number): Promise<
     notes: notes.map(({ plainText: _plainText, ...note }) => note),
   };
   put('secure-notes.json', strToU8(JSON.stringify(manifest, null, 2)));
-  put('LISEZMOI.txt', strToU8(README));
+  put(t('export.readme.name'), strToU8(t('export.readme')));
 
   return { zip: zipSync(entries, { level: 6, mtime: new Date(now) }), notes: notes.length, files, missing };
 }

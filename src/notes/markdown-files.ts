@@ -2,6 +2,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { Directory, File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 
+import { t } from '@/i18n';
 import { MAX_ATTACHMENT_BYTES } from '@/notes/blobs';
 import { markdownFileName, safeFileName } from '@/notes/markdown';
 import { ImportError } from '@/notes/text-import';
@@ -44,7 +45,7 @@ export async function shareFile(
   UTI?: string,
 ): Promise<void> {
   if (!(await Sharing.isAvailableAsync())) {
-    throw new Error("Le partage de fichiers n'est pas disponible sur cet appareil.");
+    throw new Error(t('files.sharingUnavailable'));
   }
   if (pendingCleanup) clearTimeout(pendingCleanup);
   clearExports();
@@ -78,7 +79,7 @@ export async function pickAttachment(): Promise<{
   const copy = new File(asset.uri);
   try {
     if ((asset.size ?? copy.size) > MAX_ATTACHMENT_BYTES) {
-      throw new ImportError('Ce fichier est trop volumineux (20 Mo au maximum).');
+      throw new ImportError(t('files.attachmentTooLarge'));
     }
     return {
       name: asset.name,
@@ -108,7 +109,7 @@ export async function pickTextFile(): Promise<{ name: string; bytes: Uint8Array 
   const copy = new File(asset.uri);
   try {
     if ((asset.size ?? copy.size) > MAX_ZIP_BYTES) {
-      throw new ImportError('Ce fichier est trop volumineux (20 Mo au maximum pour une archive zip).');
+      throw new ImportError(t('files.zipTooLarge'));
     }
     return { name: asset.name, bytes: new Uint8Array(await copy.arrayBuffer()) };
   } finally {
