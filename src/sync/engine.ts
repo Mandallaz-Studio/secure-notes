@@ -1,7 +1,14 @@
 import { t } from '@/i18n';
 import { newId } from '@/notes/model';
 import type { Category, Note, NoteStore, RemoteChange, SyncEntry, SyncItem } from '@/notes/types';
-import { idOf, openItem, sealDeletion, sealItem, type SealedItem } from '@/sync/codec';
+import {
+  idOf,
+  MAX_SEALED_CHARS,
+  openItem,
+  sealDeletion,
+  sealItem,
+  type SealedItem,
+} from '@/sync/codec';
 
 /**
  * Moteur de synchronisation.
@@ -33,6 +40,16 @@ import { idOf, openItem, sealDeletion, sealItem, type SealedItem } from '@/sync/
 
 export type RemoteRow = SealedItem & { id: string; seq: number };
 
+/**
+ * Le serveur refuse cet élément-là (trop volumineux, quota atteint…) : les
+ * autres sont tout de même envoyés, et lui le sera de nouveau à la prochaine
+ * synchronisation. Le message peut être montré tel quel.
+ */
+export class ItemRejectedError extends Error {}
+
+/** Élément que le serveur a refusé, et pourquoi. */
+export type RejectedItem = { id: string; label: string; reason: string };
+
 export interface SyncRemote {
   /** Identifie l'instance : s'il change, tout l'état local de synchro est remis à zéro. */
   readonly instanceId: string;
@@ -58,6 +75,8 @@ export type SyncResult = {
    * élément supprimé depuis), écartées : la version de l'appareil est renvoyée.
    */
   stale: number;
+  /** Éléments que le serveur a refusés (ils restent en attente sur l'appareil). */
+  rejected: RejectedItem[];
 };
 
 const PAGE_SIZE = 200;
@@ -121,6 +140,23 @@ async function isStale(store: NoteStore, local: SyncEntry | null, change: Remote
   return version < known || (version === known && !holds(local, change));
 }
 
+/**
+ * Éléments encore à envoyer, hors ceux que le serveur vient de refuser : ceux-là
+ * ont été tentés, et attendre ne les ferait pas passer.
+ */
+export function awaitingSend(pending: SyncEntry[], rejected: RejectedItem[]): SyncEntry[] {
+  const refused = new Set(rejected.map((item) => item.id));
+  return pending.filter((entry) => !refused.has(entry.id));
+}
+
+/** Nom montré pour un élément refusé ; jamais le titre d'une note du dossier privé. */
+function labelOf(entry: SyncEntry): string {
+  if (entry.kind === 'tombstone') return t('sync.rejected.deleted');
+  if (entry.kind === 'category') return t('sync.rejected.category', { name: entry.category.name });
+  if (entry.note.hidden) return t('sync.rejected.private');
+  return entry.note.title.trim() || t('common.untitled');
+}
+
 function conflictCopy(note: Note, now: number): Note {
   return {
     ...note,
@@ -136,7 +172,14 @@ export async function synchronize(
   wrapKey: Uint8Array,
   now: () => number = Date.now,
 ): Promise<SyncResult> {
-  const result: SyncResult = { pulled: 0, pushed: 0, conflicts: 0, unreadable: 0, stale: 0 };
+  const result: SyncResult = {
+    pulled: 0,
+    pushed: 0,
+    conflicts: 0,
+    unreadable: 0,
+    stale: 0,
+    rejected: [],
+  };
 
   if ((await store.getSyncValue(INSTANCE)) !== remote.instanceId) {
     await store.resetSync();
@@ -228,16 +271,32 @@ export async function synchronize(
       return remote.update({ id: entry.id, ...sealDeletion(entry.id, wrapKey, last) }, entry.serverSeq);
     }
     const sealed = sealItem(entry, wrapKey);
+    if (sealed.ciphertext.length > MAX_SEALED_CHARS) {
+      throw new ItemRejectedError(t('sync.itemTooLarge'));
+    }
     return entry.serverSeq === null
       ? remote.insert({ id: entry.id, ...sealed })
       : remote.update({ id: entry.id, ...sealed }, entry.serverSeq);
   };
 
-  /** @returns `true` si le serveur a refusé un envoi (version dépassée). */
+  /**
+   * Un élément refusé par le serveur n'empêche pas l'envoi des autres.
+   * @returns `true` si le serveur a refusé un envoi (version dépassée).
+   */
   const push = async (): Promise<boolean> => {
     let refused = false;
     for (const entry of await store.listPending()) {
-      const seq = await send(entry);
+      let seq: number | null;
+      try {
+        seq = await send(entry);
+      } catch (cause) {
+        if (!(cause instanceof ItemRejectedError)) throw cause;
+        const rejected = { id: entry.id, label: labelOf(entry), reason: cause.message };
+        const index = result.rejected.findIndex((item) => item.id === entry.id);
+        if (index === -1) result.rejected.push(rejected);
+        else result.rejected[index] = rejected;
+        continue;
+      }
       if (seq === null) {
         refused = true;
       } else {

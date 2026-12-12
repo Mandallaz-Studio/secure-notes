@@ -28,14 +28,19 @@ export function SyncStatus() {
     iconColor = textColor = 'danger';
     text = t('syncStatus.failed');
   } else if (status.lastSyncAt) {
-    icon = Cloud;
-    iconColor = 'success';
-    text = t('syncStatus.syncedAt', {
-      time: new Date(status.lastSyncAt).toLocaleTimeString(locale(), {
-        hour: '2-digit',
-        minute: '2-digit',
-      }),
+    const time = new Date(status.lastSyncAt).toLocaleTimeString(locale(), {
+      hour: '2-digit',
+      minute: '2-digit',
     });
+    if (status.rejected.length > 0) {
+      icon = TriangleAlert;
+      iconColor = textColor = 'warning';
+      text = t('syncStatus.partial', { time, count: status.rejected.length });
+    } else {
+      icon = Cloud;
+      iconColor = 'success';
+      text = t('syncStatus.syncedAt', { time });
+    }
   } else {
     icon = Cloud;
     text = t('settings.sync.never');

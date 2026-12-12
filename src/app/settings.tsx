@@ -647,6 +647,18 @@ function SyncSection() {
           {t('settings.sync.stale.message')}
         </Notice>
       )}
+      {status.rejected.length > 0 && (
+        <Notice
+          tone="warning"
+          title={t('settings.sync.rejected', { count: status.rejected.length })}>
+          {[
+            t('settings.sync.rejected.message', { count: status.rejected.length }),
+            ...status.rejected.map((item) =>
+              t('settings.sync.rejected.item', { name: item.label, reason: item.reason }),
+            ),
+          ].join('\n')}
+        </Notice>
+      )}
       {status.state === 'error' && (
         <Notice tone="danger" title={t('settings.sync.failed')}>
           {status.error}

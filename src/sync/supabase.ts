@@ -7,7 +7,7 @@ import {
   type RemoteAttachment,
   type StorageUsage,
 } from '@/sync/blobs';
-import type { RemoteRow, SyncRemote } from '@/sync/engine';
+import { ItemRejectedError, type RemoteRow, type SyncRemote } from '@/sync/engine';
 
 /**
  * Accès à une instance Supabase, directement par ses API HTTP (Auth et
@@ -277,15 +277,49 @@ export class SupabaseRemote implements SyncRemote, BlobRemote {
     throw new SyncError(t('sync.outdated', { missing }));
   }
 
+  /**
+   * La ligne dépasse la taille admise par une table : réponse 413 de la
+   * passerelle, ou contrainte de taille violée (code Postgres 23514).
+   */
+  private static tooLarge(reply: Reply): boolean {
+    const body = (reply.body ?? {}) as Json;
+    const message = typeof body.message === 'string' ? body.message : '';
+    return (
+      reply.status === 413 ||
+      (body.code === '23514' && /items_size|shared_notes_shape/.test(message))
+    );
+  }
+
   private static fail(reply: Reply): never {
     const message = ((reply.body ?? {}) as Json).message;
     if (typeof message === 'string' && message.includes('storage_quota_exceeded')) {
       throw new SyncError(t('sync.quota'));
     }
+    if (SupabaseRemote.tooLarge(reply)) {
+      throw new SyncError(t('sync.rowTooLarge'));
+    }
     if (reply.status === 404) {
       SupabaseRemote.failOutdated(t('sync.missing.table'));
     }
     throw new SyncError(t('sync.refused', { detail: SupabaseRemote.describe(reply) }));
+  }
+
+  /**
+   * Refus d'une écriture dans `items`. Ce qui tient à l'élément lui-même
+   * (taille, quota, contenu refusé) n'arrête pas l'envoi des autres éléments.
+   */
+  private static failItem(reply: Reply): never {
+    const message = ((reply.body ?? {}) as Json).message;
+    if (SupabaseRemote.tooLarge(reply)) {
+      throw new ItemRejectedError(t('sync.itemTooLarge'));
+    }
+    if (typeof message === 'string' && message.includes('storage_quota_exceeded')) {
+      throw new ItemRejectedError(t('sync.itemQuota'));
+    }
+    if (reply.status === 400 || reply.status === 422) {
+      throw new ItemRejectedError(t('sync.refused', { detail: SupabaseRemote.describe(reply) }));
+    }
+    SupabaseRemote.fail(reply);
   }
 
   private static seqOf(reply: Reply): number | null {
@@ -320,8 +354,9 @@ export class SupabaseRemote implements SyncRemote, BlobRemote {
       'return=representation',
     );
     if (reply.status === 409) return null;
+    if (reply.status !== 201) SupabaseRemote.failItem(reply);
     const seq = SupabaseRemote.seqOf(reply);
-    if (reply.status !== 201 || seq === null) SupabaseRemote.fail(reply);
+    if (seq === null) SupabaseRemote.fail(reply);
     return seq;
   }
 

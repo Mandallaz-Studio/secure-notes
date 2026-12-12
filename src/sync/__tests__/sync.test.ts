@@ -13,7 +13,13 @@ import {
 import type { Note, NoteStore } from '@/notes/types';
 import { QuotaExceededError } from '@/sync/blobs';
 import { openItem, sealDeletion, sealItem } from '@/sync/codec';
-import { synchronize, type RemoteRow, type SyncRemote } from '@/sync/engine';
+import {
+  awaitingSend,
+  ItemRejectedError,
+  synchronize,
+  type RemoteRow,
+  type SyncRemote,
+} from '@/sync/engine';
 import {
   AccountClosedError,
   credentialsFor,
@@ -439,6 +445,29 @@ describe('compte de synchronisation', () => {
     expect(await remoteWith(impl).insert({ id: 'y', ciphertext: 'c', wrappedKey: 'k' })).toBeNull();
   });
 
+  it('distingue un élément refusé d’une panne générale', async () => {
+    const inserting = (status: number, body: unknown) =>
+      remoteWith(
+        fakeFetch((method, path) =>
+          path.startsWith('/auth') ? [200, { access_token: 'jeton' }] : [status, body],
+        ).impl,
+      ).insert({ id: 'y', ciphertext: 'c', wrappedKey: 'k' });
+
+    const tooLarge = inserting(400, {
+      code: '23514',
+      message: 'new row for relation "items" violates check constraint "items_size"',
+    });
+    await expect(tooLarge).rejects.toBeInstanceOf(ItemRejectedError);
+    await expect(tooLarge).rejects.toThrow(/trop volumineuse/i);
+    await expect(inserting(413, null)).rejects.toThrow(/trop volumineuse/i);
+    await expect(inserting(400, { message: 'storage_quota_exceeded' })).rejects.toThrow(
+      /quota/i,
+    );
+    const outage = inserting(503, { message: 'unavailable' });
+    await expect(outage).rejects.toBeInstanceOf(SyncError);
+    await expect(outage).rejects.not.toBeInstanceOf(ItemRejectedError);
+  });
+
   it('rouvre la session quand le jeton est refusé', async () => {
     let logins = 0;
     const { impl } = fakeFetch((method, path) => {
@@ -680,5 +709,85 @@ describe('serveur qui ressert d’anciennes versions', () => {
 
     expect(await sync(tablet)).toMatchObject({ stale: 0 });
     expect((await tablet.getNote(note.id))?.title).toBe('Stable');
+  });
+});
+
+describe('éléments refusés par le serveur', () => {
+  it('envoie les autres notes et signale celle qui est refusée', async () => {
+    const kept = await write(phone, 'Gardée');
+    const refused = await write(phone, 'Refusée');
+    const base = server.remote();
+    const remote: SyncRemote = {
+      ...base,
+      insert: async (row) => {
+        if (row.id === refused.id) throw new ItemRejectedError('trop grosse');
+        return base.insert(row);
+      },
+    };
+
+    const result = await sync(phone, remote);
+
+    expect(result.pushed).toBe(1);
+    expect(result.rejected).toEqual([{ id: refused.id, label: 'Refusée', reason: 'trop grosse' }]);
+    expect(server.rows.has(kept.id)).toBe(true);
+    expect(server.rows.has(refused.id)).toBe(false);
+    expect((await phone.listPending()).map((entry) => entry.id)).toEqual([refused.id]);
+
+    const retry = await sync(phone);
+    expect(retry.rejected).toEqual([]);
+    expect(server.rows.has(refused.id)).toBe(true);
+  });
+
+  it('ne fait pas attendre le retrait de l’ancien coffre pour une note refusée', async () => {
+    await write(phone, 'Envoyée');
+    const refused = await write(phone, 'Refusée');
+    const base = server.remote();
+    const result = await sync(phone, {
+      ...base,
+      insert: async (row) => {
+        if (row.id === refused.id) throw new ItemRejectedError('non');
+        return base.insert(row);
+      },
+    });
+
+    const pending = await phone.listPending();
+    expect(pending.map((entry) => entry.id)).toEqual([refused.id]);
+    expect(awaitingSend(pending, result.rejected)).toEqual([]);
+    expect(awaitingSend(pending, [])).toHaveLength(1);
+  });
+
+  it('ne montre pas le titre d’une note du dossier privé', async () => {
+    const note = { ...withText(createNote(tick()), 'Secret', '', clock), hidden: true };
+    await phone.saveNote(note);
+    const base = server.remote();
+    const result = await sync(phone, {
+      ...base,
+      insert: async () => {
+        throw new ItemRejectedError('non');
+      },
+    });
+
+    expect(result.rejected).toHaveLength(1);
+    expect(result.rejected[0].label).not.toContain('Secret');
+  });
+
+  it('n’envoie pas une note qui dépasse la taille admise par le serveur', async () => {
+    const big = await write(phone, 'Énorme', 'x'.repeat(3_100_000));
+    const small = await write(phone, 'Petite');
+    const sent: string[] = [];
+    const base = server.remote();
+
+    const result = await sync(phone, {
+      ...base,
+      insert: async (row) => {
+        sent.push(row.id);
+        return base.insert(row);
+      },
+    });
+
+    expect(sent).toEqual([small.id]);
+    expect(result.rejected).toEqual([
+      { id: big.id, label: 'Énorme', reason: expect.stringMatching(/trop volumineuse/i) },
+    ]);
   });
 });

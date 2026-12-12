@@ -11,7 +11,13 @@ import {
   type BlobSyncResult,
   type StorageUsage,
 } from '@/sync/blobs';
-import { synchronize, type SyncRemote, type SyncResult } from '@/sync/engine';
+import {
+  awaitingSend,
+  synchronize,
+  type RejectedItem,
+  type SyncRemote,
+  type SyncResult,
+} from '@/sync/engine';
 import {
   credentialsFor,
   normalizeInstanceUrl,
@@ -38,6 +44,8 @@ export type SyncStatus = {
    * (écartées) : signe d'une instance défaillante ou malveillante.
    */
   stale: number;
+  /** Éléments que le serveur a refusés à la dernière synchronisation (les autres ont été envoyés). */
+  rejected: RejectedItem[];
   /** Place occupée sur le serveur par les images et fichiers joints ; `null` : inconnue. */
   usage: StorageUsage | null;
   /** Images et fichiers que le serveur a refusés faute de place, à la dernière synchronisation. */
@@ -83,6 +91,7 @@ const OFF: SyncStatus = {
   error: null,
   conflicts: 0,
   stale: 0,
+  rejected: [],
   usage: null,
   overQuota: 0,
   blobError: null,
@@ -198,6 +207,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
                 error: null,
                 conflicts: previous.conflicts + result.conflicts,
                 stale: previous.stale + result.stale,
+                rejected: result.rejected,
                 usage: blobs?.usage ?? previous.usage,
                 overQuota: blobs ? blobs.overQuota : previous.overQuota,
                 blobError,
@@ -268,7 +278,9 @@ export function SyncProvider({ children }: { children: ReactNode }) {
           setRetirement({ state: 'waiting', detail: t('retirement.sending') });
           return;
         }
-        const pending = (await store.listPending()).length;
+        // Une note que le serveur a refusée (trop volumineuse…) ne bloque pas
+        // le retrait : elle reste sur cet appareil, signalée dans les réglages.
+        const pending = awaitingSend(await store.listPending(), status.rejected).length;
         const blobs = (await store.listBlobs()).filter(
           (blob) => blob.referenced && blob.hasData && !blob.uploaded,
         ).length;
@@ -325,7 +337,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     };
     // `status` complet changerait à chaque début de synchronisation.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [keys, store, remote, url, status.lastSyncAt, status.state, retryToken]);
+  }, [keys, store, remote, url, status.lastSyncAt, status.state, status.rejected, retryToken]);
 
   const enable = async (inputUrl: string, inputKey: string) => {
     if (!keys) throw new SyncError(t('sync.locked'));

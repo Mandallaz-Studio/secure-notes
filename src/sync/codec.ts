@@ -42,6 +42,9 @@ const VERSION = 1;
 const keyContext = (id: string) => `sn1:key:${id}`;
 const itemContext = (id: string) => `sn1:item:${id}`;
 
+/** Plus long chiffré (base64) qu'accepte le serveur (`items_size`). */
+export const MAX_SEALED_CHARS = 4_000_000;
+
 /** Taille minimale d'un texte clair, après bourrage. */
 const MIN_PLAIN_BYTES = 1024;
 /**
